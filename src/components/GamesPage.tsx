@@ -1,0 +1,943 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  FileDown,
+  Gamepad2,
+  Heart,
+  Layers,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  Shuffle,
+  Timer,
+  Trophy,
+  Volume2,
+  XCircle,
+  Zap,
+} from 'lucide-react';
+import type { GradeLevel, VocabItem } from '../types';
+import { GRADE_META, getUnitDisplayLabel, getUnitsByGrade, LEVEL_GROUPS } from '../data/curriculum';
+import { speakEnglish } from '../lib/audio';
+import { downloadVocabListPdf } from '../lib/pdfGenerator';
+
+type GameMode = 'memory' | 'hangman' | 'speed' | 'scramble';
+
+interface EnrichedWord extends VocabItem {
+  themeNumber: number;
+  themeTitleEn: string;
+}
+
+interface MemoryCard {
+  uid: string;
+  pairKey: string;
+  label: string;
+  kind: 'en' | 'tr';
+}
+
+interface GamesPageProps {
+  selectedGrade: GradeLevel;
+  onChangeGrade: (grade: GradeLevel) => void;
+}
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const BEST_SCORE_STORAGE_KEY = 'izzet_hoca_speed_best_v1';
+
+function shuffleArray<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function normalizeLetterTarget(word: string): string {
+  return word
+    .toUpperCase()
+    .replace(/Ü/g, 'U')
+    .replace(/İ/g, 'I')
+    .replace(/Ğ/g, 'G')
+    .replace(/Ş/g, 'S')
+    .replace(/Ö/g, 'O')
+    .replace(/Ç/g, 'C');
+}
+
+export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
+  const units = useMemo(() => getUnitsByGrade(selectedGrade), [selectedGrade]);
+  const [selectedTheme, setSelectedTheme] = useState<'all' | number>('all');
+  const [mode, setMode] = useState<GameMode>('memory');
+  const [smartboard, setSmartboard] = useState(false);
+  const [downloadingVocab, setDownloadingVocab] = useState(false);
+
+  const arenaRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSelectedTheme('all');
+  }, [selectedGrade]);
+
+  const wordPool = useMemo<EnrichedWord[]>(() => {
+    const targetUnits =
+      selectedTheme === 'all'
+        ? units
+        : units.filter((u) => u.themeNumber === selectedTheme);
+    return targetUnits.flatMap((u) =>
+      u.vocab.map((v) => ({
+        ...v,
+        themeNumber: u.themeNumber,
+        themeTitleEn: u.themeTitleEn,
+      }))
+    );
+  }, [units, selectedTheme]);
+
+  // ========== BEST SPEED SCORE ==========
+  const [bestSpeedScore, setBestSpeedScore] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(BEST_SCORE_STORAGE_KEY) || 0);
+      return Number.isFinite(saved) ? saved : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  // ========== GAME 1: MEMORY MATCH ==========
+  const [memCards, setMemCards] = useState<MemoryCard[]>([]);
+  const [flippedIds, setFlippedIds] = useState<string[]>([]);
+  const [matchedKeys, setMatchedKeys] = useState<Set<string>>(() => new Set());
+  const [memMoves, setMemMoves] = useState(0);
+  const [memLocked, setMemLocked] = useState(false);
+
+  const initMemoryGame = () => {
+    const subset = shuffleArray(wordPool).slice(0, Math.min(6, wordPool.length));
+    const cards: MemoryCard[] = subset.flatMap((item, idx) => [
+      { uid: `en_${idx}_${item.word}`, pairKey: item.word, label: item.word, kind: 'en' },
+      { uid: `tr_${idx}_${item.word}`, pairKey: item.word, label: item.tr, kind: 'tr' },
+    ]);
+    setMemCards(shuffleArray(cards));
+    setFlippedIds([]);
+    setMatchedKeys(new Set());
+    setMemMoves(0);
+    setMemLocked(false);
+  };
+
+  useEffect(() => {
+    initMemoryGame();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedGrade, selectedTheme]);
+
+  const handleFlipCard = (card: MemoryCard) => {
+    if (memLocked || flippedIds.includes(card.uid) || matchedKeys.has(card.pairKey)) return;
+    if (card.kind === 'en') speakEnglish(card.label, 0.92);
+    const nextFlipped = [...flippedIds, card.uid];
+    setFlippedIds(nextFlipped);
+
+    if (nextFlipped.length === 2) {
+      setMemMoves((m) => m + 1);
+      const first = memCards.find((c) => c.uid === nextFlipped[0]);
+      if (first && first.pairKey === card.pairKey) {
+        const nextMatched = new Set(matchedKeys);
+        nextMatched.add(card.pairKey);
+        setMatchedKeys(nextMatched);
+        setFlippedIds([]);
+      } else {
+        setMemLocked(true);
+        window.setTimeout(() => {
+          setFlippedIds([]);
+          setMemLocked(false);
+        }, 680);
+      }
+    }
+  };
+
+  const memoryWon = memCards.length > 0 && matchedKeys.size === memCards.length / 2;
+
+  // ========== GAME 2: HANGMAN / WORD GUESS ==========
+  const [hangIdx, setHangIdx] = useState(0);
+  const [guessedLetters, setGuessedLetters] = useState<Set<string>>(() => new Set());
+  const [hangLives, setHangLives] = useState(6);
+  const hangWord = wordPool[hangIdx % Math.max(1, wordPool.length)];
+  const normalizedTarget = hangWord ? normalizeLetterTarget(hangWord.word) : '';
+
+  const resetHangman = (nextIndex?: number) => {
+    setHangIdx(nextIndex ?? Math.floor(Math.random() * Math.max(1, wordPool.length)));
+    setGuessedLetters(new Set());
+    setHangLives(6);
+  };
+
+  useEffect(() => {
+    setHangIdx(0);
+    setGuessedLetters(new Set());
+    setHangLives(6);
+  }, [selectedGrade, selectedTheme]);
+
+  const hangWon =
+    Boolean(normalizedTarget) &&
+    normalizedTarget
+      .split('')
+      .every((ch) => !/[A-Z]/.test(ch) || guessedLetters.has(ch));
+  const hangLost = hangLives <= 0;
+
+  const handleGuessLetter = (letter: string) => {
+    if (hangWon || hangLost || guessedLetters.has(letter)) return;
+    const next = new Set(guessedLetters);
+    next.add(letter);
+    setGuessedLetters(next);
+    if (!normalizedTarget.includes(letter)) {
+      setHangLives((l) => Math.max(0, l - 1));
+    }
+  };
+
+  // ========== GAME 3: SPEED QUIZ (60s) ==========
+  const [speedRunning, setSpeedRunning] = useState(false);
+  const [speedDone, setSpeedDone] = useState(false);
+  const [speedTime, setSpeedTime] = useState(60);
+  const [speedScore, setSpeedScore] = useState(0);
+  const [speedStreak, setSpeedStreak] = useState(0);
+  const [speedQuestionIdx, setSpeedQuestionIdx] = useState(0);
+  const [speedFeedback, setSpeedFeedback] = useState<'ok' | 'bad' | null>(null);
+
+  const speedWord = wordPool[speedQuestionIdx % Math.max(1, wordPool.length)];
+  const speedOptions = useMemo(() => {
+    if (!speedWord) return [];
+    const others = shuffleArray(
+      wordPool.filter((w) => w.word !== speedWord.word).map((w) => w.tr)
+    );
+    return shuffleArray(Array.from(new Set([speedWord.tr, ...others])).slice(0, 4));
+  }, [wordPool, speedWord]);
+
+  useEffect(() => {
+    if (!speedRunning) return;
+    const timer = window.setInterval(() => {
+      setSpeedTime((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          setSpeedRunning(false);
+          setSpeedDone(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [speedRunning]);
+
+  useEffect(() => {
+    if (speedDone && speedScore > bestSpeedScore) {
+      setBestSpeedScore(speedScore);
+      try {
+        localStorage.setItem(BEST_SCORE_STORAGE_KEY, String(speedScore));
+      } catch {
+        // ignore storage error
+      }
+    }
+  }, [speedDone, speedScore, bestSpeedScore]);
+
+  const startSpeedGame = () => {
+    setSpeedRunning(true);
+    setSpeedDone(false);
+    setSpeedTime(60);
+    setSpeedScore(0);
+    setSpeedStreak(0);
+    setSpeedFeedback(null);
+    setSpeedQuestionIdx(Math.floor(Math.random() * Math.max(1, wordPool.length)));
+  };
+
+  const handleSpeedAnswer = (choiceTr: string) => {
+    if (!speedRunning || speedFeedback !== null || !speedWord) return;
+    const ok = choiceTr === speedWord.tr;
+    if (ok) {
+      const nextStreak = speedStreak + 1;
+      setSpeedStreak(nextStreak);
+      setSpeedScore((s) => s + 10 + (nextStreak >= 3 ? 5 : 0));
+      setSpeedFeedback('ok');
+      speakEnglish(speedWord.word, 1.0);
+    } else {
+      setSpeedStreak(0);
+      setSpeedFeedback('bad');
+    }
+    window.setTimeout(() => {
+      setSpeedFeedback(null);
+      setSpeedQuestionIdx((i) => (i + 1 + Math.floor(Math.random() * 3)) % Math.max(1, wordPool.length));
+    }, 380);
+  };
+
+  // ========== GAME 4: WORD SCRAMBLE ==========
+  const scramblePool = useMemo(
+    () => wordPool.filter((w) => !w.word.includes(' ') && w.word.length >= 3 && w.word.length <= 11),
+    [wordPool]
+  );
+  const [scrIdx, setScrIdx] = useState(0);
+  const scrItem = scramblePool[scrIdx % Math.max(1, scramblePool.length)];
+  const [scrBank, setScrBank] = useState<{ id: number; ch: string }[]>([]);
+  const [scrBuilt, setScrBuilt] = useState<{ id: number; ch: string }[]>([]);
+  const [scrStatus, setScrStatus] = useState<'idle' | 'ok' | 'bad'>('idle');
+
+  const initScrambleWord = (nextIdx: number) => {
+    const item = scramblePool[nextIdx % Math.max(1, scramblePool.length)];
+    if (!item) return;
+    const chars = normalizeLetterTarget(item.word)
+      .split('')
+      .filter((c) => /[A-Z]/.test(c))
+      .map((ch, id) => ({ id, ch }));
+    setScrBank(shuffleArray(chars));
+    setScrBuilt([]);
+    setScrStatus('idle');
+    setScrIdx(nextIdx);
+  };
+
+  useEffect(() => {
+    initScrambleWord(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedGrade, selectedTheme, scramblePool.length]);
+
+  const handlePickScrLetter = (tile: { id: number; ch: string }) => {
+    if (scrStatus === 'ok') return;
+    setScrStatus('idle');
+    setScrBuilt((b) => [...b, tile]);
+    setScrBank((bank) => bank.filter((x) => x.id !== tile.id));
+  };
+
+  const handleUnpickScrLetter = (tile: { id: number; ch: string }) => {
+    if (scrStatus === 'ok') return;
+    setScrStatus('idle');
+    setScrBank((bank) => [...bank, tile]);
+    setScrBuilt((b) => b.filter((x) => x.id !== tile.id));
+  };
+
+  const checkScramble = () => {
+    if (!scrItem) return;
+    const targetClean = normalizeLetterTarget(scrItem.word).replace(/[^A-Z]/g, '');
+    const userWord = scrBuilt.map((t) => t.ch).join('');
+    if (userWord === targetClean) {
+      setScrStatus('ok');
+      speakEnglish(scrItem.word, 0.92);
+    } else {
+      setScrStatus('bad');
+    }
+  };
+
+  const handleDownloadVocab = async () => {
+    setDownloadingVocab(true);
+    try {
+      const heading =
+        selectedTheme === 'all'
+          ? `All ${GRADE_META[selectedGrade].labelPrefix === 'Unit' ? 'Units' : 'Themes'} (${selectedGrade}th Grade)`
+          : `${getUnitDisplayLabel(selectedGrade, selectedTheme)}: ${units.find((u) => u.themeNumber === selectedTheme)?.themeTitleEn || ''}`;
+      await downloadVocabListPdf(
+        selectedGrade,
+        heading,
+        wordPool.map((w) => ({
+          word: w.word,
+          phonetic: w.phonetic,
+          tr: w.tr,
+          exampleEn: w.exampleEn,
+          themeLabel: getUnitDisplayLabel(selectedGrade, w.themeNumber),
+        }))
+      );
+    } finally {
+      setDownloadingVocab(false);
+    }
+  };
+
+  const toggleSmartboard = () => {
+    setSmartboard((prev) => !prev);
+  };
+
+  const activeThemeObj =
+    selectedTheme === 'all'
+      ? null
+      : units.find((u) => u.themeNumber === selectedTheme) || null;
+
+  const gameTabs: { id: GameMode; label: string; desc: string; icon: typeof Layers }[] = [
+    { id: 'memory', label: 'Hafıza Kartları', desc: 'Çiftleri eşleştir', icon: Layers },
+    { id: 'hangman', label: 'Kelime Tahmini', desc: 'Harfleri bul', icon: Heart },
+    { id: 'speed', label: 'Hızlı Test (60 sn)', desc: 'Süreye karşı yarış', icon: Zap },
+    { id: 'scramble', label: 'Harf Karıştırma', desc: 'Kelimeyi diz', icon: Shuffle },
+  ];
+
+  return (
+    <div
+      ref={arenaRef}
+      className={`${
+        smartboard
+          ? 'fixed inset-0 z-50 bg-[#F4F7F9] overflow-y-auto p-4 sm:p-8'
+          : 'max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12'
+      }`}
+    >
+      {/* Header */}
+      <div className="animate-fade-up flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-slate-200">
+        <div>
+          <p className="text-xs font-mono text-[#0B5D6B] tabular-nums">
+            Üyeliksiz Açık · Akıllı Tahta Uyumlu · {wordPool.length} Kelime
+          </p>
+          <h1 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-slate-900">
+            {selectedGrade}. Sınıf Kelime Oyunları
+          </h1>
+          <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-2xl">
+            {activeThemeObj
+              ? `${getUnitDisplayLabel(selectedGrade, activeThemeObj.themeNumber)}: ${activeThemeObj.themeTitleEn} kelimeleriyle oyna veya kelime listesini PDF indir.`
+              : `Tüm ünite kelimeleriyle eğlenerek tekrar yap. Dilersen tek bir ünite/tema seçip sınıfta akıllı tahtada oynatabilirsin.`}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+          <button
+            type="button"
+            disabled={downloadingVocab}
+            onClick={handleDownloadVocab}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <FileDown className="w-4 h-4 text-[#0B5D6B]" />
+            {downloadingVocab ? 'Hazırlanıyor…' : 'Kelime Listesi PDF'}
+          </button>
+          <button
+            type="button"
+            onClick={toggleSmartboard}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] transition-colors cursor-pointer"
+          >
+            {smartboard ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            {smartboard ? 'Tam Ekrandan Çık' : 'Akıllı Tahta Modu'}
+          </button>
+        </div>
+      </div>
+
+      {/* Grade + Theme Controls */}
+      <div className="mt-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 animate-fade-up-delay-1">
+        <div
+          role="tablist"
+          aria-label="Oyun sınıf seçimi"
+          className="flex items-center gap-1.5 overflow-x-auto pb-1"
+        >
+          {LEVEL_GROUPS.map((group, groupIdx) => (
+            <div key={group.id} className="flex items-center gap-1.5 shrink-0">
+              {groupIdx > 0 && (
+                <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
+              )}
+              <span className="text-xs font-mono text-slate-500 whitespace-nowrap shrink-0 px-1.5">
+                {group.labelTr}
+              </span>
+              {group.grades.map((grade) => {
+                const active = grade === selectedGrade;
+                return (
+                  <button
+                    key={grade}
+                    role="tab"
+                    aria-selected={active}
+                    type="button"
+                    onClick={() => onChangeGrade(grade)}
+                    className={`px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#0B5D6B] text-white'
+                        : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    {grade}. Sınıf
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+
+        <select
+          aria-label="Ünite/Tema filtresi"
+          value={selectedTheme}
+          onChange={(e) =>
+            setSelectedTheme(e.target.value === 'all' ? 'all' : Number(e.target.value))
+          }
+          className="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-800 lg:min-w-[270px]"
+        >
+          <option value="all">
+            All {GRADE_META[selectedGrade].labelPrefix === 'Unit' ? 'Units' : 'Themes'} ({wordPool.length} words)
+          </option>
+          {units.map((u) => (
+            <option key={u.unitKey} value={u.themeNumber}>
+              {getUnitDisplayLabel(selectedGrade, u.themeNumber)}: {u.themeTitleEn}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* 4 Game Mode Selector Cards */}
+      <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3 animate-fade-up-delay-2">
+        {gameTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = mode === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMode(tab.id)}
+              className={`card-lift text-left p-4 rounded-xl border transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#0B5D6B] text-white border-[#0B5D6B]'
+                  : 'bg-white text-slate-800 border-slate-200 hover:border-[#0B5D6B]'
+              }`}
+            >
+              <Icon className={`w-5 h-5 ${active ? 'text-white' : 'text-[#0B5D6B]'}`} />
+              <p className="mt-2.5 font-display text-sm sm:text-base font-bold">
+                {tab.label}
+              </p>
+              <p className={`text-xs mt-0.5 ${active ? 'text-white/80' : 'text-slate-500'}`}>
+                {tab.desc}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ACTIVE GAME STAGE */}
+      <div className="mt-6 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs animate-fade-up">
+        {/* === 1. MEMORY MATCH === */}
+        {mode === 'memory' && (
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
+                  Hafıza Kartları
+                </h2>
+                <p className="text-sm text-slate-600 mt-0.5">
+                  İngilizce kelime ile Türkçe karşılığını bularak tüm çiftleri eşleştir.
+                </p>
+              </div>
+              <div className="flex items-center gap-4">
+                <span className="font-mono text-sm text-slate-700 tabular-nums">
+                  Hamle: <strong>{memMoves}</strong> · Eşleşen:{' '}
+                  <strong>
+                    {matchedKeys.size}/{memCards.length / 2}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={initMemoryGame}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  Yeniden Dağıt
+                </button>
+              </div>
+            </div>
+
+            {memoryWon ? (
+              <div className="py-12 text-center animate-pop-in">
+                <div className="mx-auto w-14 h-14 rounded-full bg-[#ECFDF5] text-[#047857] flex items-center justify-center">
+                  <Trophy className="w-8 h-8" />
+                </div>
+                <h3 className="mt-4 font-display text-2xl font-bold text-slate-900">
+                  Tebrikler! Tüm Çiftleri Buldun
+                </h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  Toplam <strong>{memMoves}</strong> hamlede tamamladın.
+                </p>
+                <button
+                  type="button"
+                  onClick={initMemoryGame}
+                  className="mt-6 px-6 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                >
+                  Yeni Oyun Başlat
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+                {memCards.map((card) => {
+                  const isShown =
+                    flippedIds.includes(card.uid) || matchedKeys.has(card.pairKey);
+                  const isMatched = matchedKeys.has(card.pairKey);
+                  return (
+                    <div
+                      key={card.uid}
+                      className="perspective-1000 h-28 sm:h-32 cursor-pointer"
+                      onClick={() => handleFlipCard(card)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleFlipCard(card);
+                        }
+                      }}
+                    >
+                      <div className={`flip-card-inner h-full ${isShown ? 'is-flipped' : ''}`}>
+                        <div className="flip-card-face h-full rounded-xl bg-[#0B5D6B] text-white flex flex-col items-center justify-center border border-[#0B5D6B]">
+                          <Gamepad2 className="w-6 h-6 opacity-80" />
+                          <span className="mt-1.5 text-xs font-mono opacity-80">?</span>
+                        </div>
+                        <div
+                          className={`flip-card-face flip-card-back h-full rounded-xl p-3 flex flex-col items-center justify-center text-center border transition-colors ${
+                            isMatched
+                              ? 'bg-[#ECFDF5] border-[#047857] text-[#047857]'
+                              : 'bg-white border-slate-300 text-slate-900'
+                          }`}
+                        >
+                          <span className="text-[11px] font-mono text-slate-500 uppercase">
+                            {card.kind === 'en' ? 'EN' : 'TR'}
+                          </span>
+                          <span className="mt-1 font-display text-base sm:text-lg font-bold leading-tight">
+                            {card.label}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* === 2. HANGMAN / WORD GUESS === */}
+        {mode === 'hangman' && hangWord && (
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
+                  Kelime Tahmini
+                </h2>
+                <p className="text-sm text-slate-600 mt-0.5">
+                  İpucuna bak, dinle ve İngilizce kelimeyi harf harf tahmin et.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-[#B91C1C] tabular-nums">
+                  <Heart className="w-4 h-4 fill-[#B91C1C]" />
+                  {hangLives} hak
+                </span>
+                <button
+                  type="button"
+                  onClick={() => resetHangman((hangIdx + 1) % wordPool.length)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  Yeni Kelime
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 rounded-xl bg-[#F4F7F9] border border-slate-200 text-center">
+              <p className="text-xs font-mono text-[#0B5D6B]">
+                {getUnitDisplayLabel(selectedGrade, hangWord.themeNumber)} · {hangWord.themeTitleEn}
+              </p>
+              <p className="mt-2 font-display text-xl font-bold text-slate-900">
+                İpucu: {hangWord.tr}
+              </p>
+              <button
+                type="button"
+                onClick={() => speakEnglish(hangWord.word, 0.85)}
+                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E5F2F5] text-[#0B5D6B] text-sm font-semibold hover:bg-[#d5e9ee] cursor-pointer"
+              >
+                <Volume2 className="w-4 h-4" />
+                Telaffuzu Dinle
+              </button>
+
+              {/* Word Slots */}
+              <div className="mt-8 flex flex-wrap justify-center gap-2 sm:gap-2.5">
+                {normalizedTarget.split('').map((ch, i) => {
+                  const isLetter = /[A-Z]/.test(ch);
+                  const reveal = !isLetter || guessedLetters.has(ch) || hangLost;
+                  return (
+                    <span
+                      key={i}
+                      className={`inline-flex items-center justify-center font-mono text-xl sm:text-2xl font-bold ${
+                        !isLetter
+                          ? 'w-5 text-slate-500'
+                          : 'w-9 sm:w-11 h-12 border-b-2 border-slate-800 text-slate-900'
+                      } ${reveal && hangLost && !guessedLetters.has(ch) ? 'text-[#B91C1C]' : ''}`}
+                    >
+                      {reveal ? ch : ''}
+                    </span>
+                  );
+                })}
+              </div>
+
+              {(hangWon || hangLost) && (
+                <div className="mt-6 animate-pop-in">
+                  <p
+                    className={`font-display text-lg font-bold ${
+                      hangWon ? 'text-[#047857]' : 'text-[#B91C1C]'
+                    }`}
+                  >
+                    {hangWon
+                      ? `Harika! "${hangWord.word}" kelimesini bildin.`
+                      : `Hakların bitti. Doğru kelime: "${hangWord.word}"`}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => resetHangman((hangIdx + 1) % wordPool.length)}
+                    className="mt-4 px-5 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                  >
+                    Sonraki Kelime
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Letter Keyboard */}
+            <div className="mt-6 flex flex-wrap justify-center gap-1.5 sm:gap-2">
+              {ALPHABET.map((letter) => {
+                const used = guessedLetters.has(letter);
+                const hit = used && normalizedTarget.includes(letter);
+                return (
+                  <button
+                    key={letter}
+                    type="button"
+                    disabled={used || hangWon || hangLost}
+                    onClick={() => handleGuessLetter(letter)}
+                    className={`w-10 h-11 rounded-lg font-mono text-sm font-semibold border transition-transform duration-150 cursor-pointer active:scale-95 ${
+                      !used
+                        ? 'bg-white border-slate-300 text-slate-800 hover:border-[#0B5D6B] hover:bg-[#E5F2F5]'
+                        : hit
+                        ? 'bg-[#ECFDF5] border-[#047857] text-[#047857]'
+                        : 'bg-slate-100 border-slate-200 text-slate-400'
+                    }`}
+                  >
+                    {letter}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* === 3. 60s SPEED QUIZ === */}
+        {mode === 'speed' && (
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
+                  Hızlı Reaksiyon Testi
+                </h2>
+                <p className="text-sm text-slate-600 mt-0.5">
+                  60 saniye içinde olabildiğince çok kelimeyi doğru eşleştir. Üst üste 3 doğruda bonus puan!
+                </p>
+              </div>
+              <div className="flex items-center gap-4 font-mono text-sm tabular-nums">
+                <span className="inline-flex items-center gap-1 text-slate-700">
+                  <Trophy className="w-4 h-4 text-[#B45309]" />
+                  Rekor: <strong>{bestSpeedScore}</strong>
+                </span>
+                {speedRunning && (
+                  <span
+                    className={`inline-flex items-center gap-1 font-bold ${
+                      speedTime <= 10 ? 'text-[#B91C1C]' : 'text-[#0B5D6B]'
+                    }`}
+                  >
+                    <Timer className="w-4 h-4" />
+                    {speedTime} sn
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {!speedRunning && !speedDone && (
+              <div className="py-12 text-center bg-[#F4F7F9] rounded-xl border border-slate-200">
+                <Zap className="w-10 h-10 text-[#0B5D6B] mx-auto" />
+                <h3 className="mt-3 font-display text-2xl font-bold text-slate-900">
+                  Süreye Karşı Yarışa Hazır Mısın?
+                </h3>
+                <p className="mt-1.5 text-sm text-slate-600">
+                  {wordPool.length} kelimelik havuzdan rastgele sorular gelecek.
+                </p>
+                <button
+                  type="button"
+                  onClick={startSpeedGame}
+                  className="mt-6 px-7 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] transition-colors cursor-pointer"
+                >
+                  60 Saniyeyi Başlat
+                </button>
+              </div>
+            )}
+
+            {speedDone && (
+              <div className="py-12 text-center bg-[#F4F7F9] rounded-xl border border-slate-200 animate-pop-in">
+                <Trophy className="w-10 h-10 text-[#B45309] mx-auto" />
+                <h3 className="mt-3 font-display text-2xl font-bold text-slate-900">
+                  Süre Doldu! Skorun: {speedScore}
+                </h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  En yüksek skorun: <strong>{Math.max(bestSpeedScore, speedScore)}</strong>
+                </p>
+                <button
+                  type="button"
+                  onClick={startSpeedGame}
+                  className="mt-6 px-6 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                >
+                  Tekrar Yarış
+                </button>
+              </div>
+            )}
+
+            {speedRunning && speedWord && (
+              <div
+                className={`p-6 sm:p-8 rounded-xl border bg-[#F4F7F9] transition-colors ${
+                  speedFeedback === 'ok'
+                    ? 'border-[#047857] animate-pop-in'
+                    : speedFeedback === 'bad'
+                    ? 'border-[#B91C1C] animate-shake'
+                    : 'border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs font-mono text-slate-600 tabular-nums">
+                  <span>
+                    Skor: <strong className="text-slate-900">{speedScore}</strong>
+                  </span>
+                  <span>
+                    Seri: <strong className="text-[#0B5D6B]">{speedStreak}</strong>
+                  </span>
+                </div>
+
+                <div className="mt-6 text-center">
+                  <p className="font-display text-3xl sm:text-5xl font-bold text-slate-900">
+                    {speedWord.word}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => speakEnglish(speedWord.word, 0.95)}
+                    className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B5D6B] hover:underline cursor-pointer"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                    Dinle
+                  </button>
+                </div>
+
+                <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {speedOptions.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => handleSpeedAnswer(opt)}
+                      className="p-4 rounded-xl bg-white border border-slate-300 text-slate-900 font-semibold text-base hover:border-[#0B5D6B] hover:bg-[#E5F2F5] transition-all cursor-pointer active:scale-[0.98]"
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* === 4. WORD SCRAMBLE === */}
+        {mode === 'scramble' && scrItem && (
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
+                  Harf Karıştırma
+                </h2>
+                <p className="text-sm text-slate-600 mt-0.5">
+                  Karışık harflere sırayla tıklayarak doğru İngilizce kelimeyi oluştur.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => initScrambleWord((scrIdx + 1) % scramblePool.length)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Shuffle className="w-4 h-4" />
+                Başka Kelime
+              </button>
+            </div>
+
+            <div className="p-6 rounded-xl bg-[#F4F7F9] border border-slate-200 text-center">
+              <p className="text-xs font-mono text-[#0B5D6B]">
+                {getUnitDisplayLabel(selectedGrade, scrItem.themeNumber)} · {scrItem.themeTitleEn}
+              </p>
+              <p className="mt-2 font-display text-2xl font-bold text-slate-900">
+                {scrItem.tr}
+              </p>
+              <button
+                type="button"
+                onClick={() => speakEnglish(scrItem.word, 0.85)}
+                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E5F2F5] text-[#0B5D6B] text-sm font-semibold hover:bg-[#d5e9ee] cursor-pointer"
+              >
+                <Volume2 className="w-4 h-4" />
+                Sesli İpucu Dinle
+              </button>
+
+              {/* Built Word Slot */}
+              <div
+                className={`mt-7 min-h-[64px] p-3 rounded-xl bg-white border flex flex-wrap justify-center gap-2 items-center ${
+                  scrStatus === 'ok'
+                    ? 'border-[#047857] animate-pop-in'
+                    : scrStatus === 'bad'
+                    ? 'border-[#B91C1C] animate-shake'
+                    : 'border-slate-300'
+                }`}
+              >
+                {scrBuilt.length === 0 ? (
+                  <span className="text-sm text-slate-400">Harflere tıklayarak diz…</span>
+                ) : (
+                  scrBuilt.map((tile) => (
+                    <button
+                      key={tile.id}
+                      type="button"
+                      onClick={() => handleUnpickScrLetter(tile)}
+                      className="w-11 h-12 rounded-lg bg-[#0B5D6B] text-white font-mono text-lg font-bold cursor-pointer active:scale-95 transition-transform"
+                    >
+                      {tile.ch}
+                    </button>
+                  ))
+                )}
+              </div>
+
+              {/* Available Letter Tiles */}
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {scrBank.map((tile) => (
+                  <button
+                    key={tile.id}
+                    type="button"
+                    onClick={() => handlePickScrLetter(tile)}
+                    className="w-11 h-12 rounded-lg bg-white border border-slate-300 text-slate-900 font-mono text-lg font-bold hover:border-[#0B5D6B] hover:bg-[#E5F2F5] cursor-pointer active:scale-95 transition-all"
+                  >
+                    {tile.ch}
+                  </button>
+                ))}
+              </div>
+
+              {scrStatus === 'ok' && (
+                <p className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#047857] animate-pop-in">
+                  <CheckCircle2 className="w-4 h-4" />
+                  Harika! Doğru yazdın: {scrItem.word}
+                </p>
+              )}
+              {scrStatus === 'bad' && (
+                <p className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#B91C1C]">
+                  <XCircle className="w-4 h-4" />
+                  Tekrar dene! Doğru diziliş farklı.
+                </p>
+              )}
+
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                {scrStatus !== 'ok' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => initScrambleWord(scrIdx)}
+                      className="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Temizle
+                    </button>
+                    <button
+                      type="button"
+                      onClick={checkScramble}
+                      className="px-6 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                    >
+                      Kontrol Et
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => initScrambleWord((scrIdx + 1) % scramblePool.length)}
+                    className="px-6 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                  >
+                    Sonraki Kelime
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

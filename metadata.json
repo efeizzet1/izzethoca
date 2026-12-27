@@ -1,0 +1,6 @@
+{
+  "name": "İzzet Hoca",
+  "description": "2. sınıftan 12. sınıfa kadar güncel interaktif İngilizce öğrenme, kelime oyunları, çalışma kağıtları ve yeni nesil yazılı senaryoları platformu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,338 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Hardened Primitives ===
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() &&
+        request.auth.token.email == 'izzettinefe7@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidGrade(grade) {
+      return grade is int && grade >= 2 && grade <= 12;
+    }
+
+    function isValidDateString(s) {
+      return s is string &&
+        s.size() == 10 &&
+        s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // === Entity Validation Blueprints ===
+    function isValidUserProfile(data, expectedUid) {
+      return data.uid is string &&
+        data.uid == expectedUid &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 80 &&
+        isValidGrade(data.selectedGrade) &&
+        data.xp is int &&
+        data.xp >= 0 &&
+        data.xp <= 1000000 &&
+        data.streakDays is int &&
+        data.streakDays >= 0 &&
+        data.streakDays <= 36500 &&
+        isValidDateString(data.lastActiveDate) &&
+        data.completedCount is int &&
+        data.completedCount >= 0 &&
+        data.completedCount <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUnitProgress(data, expectedUid, expectedUnitKey) {
+      return data.uid is string &&
+        data.uid == expectedUid &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.unitKey is string &&
+        data.unitKey == expectedUnitKey &&
+        data.unitKey.size() >= 3 &&
+        data.unitKey.size() <= 32 &&
+        data.unitKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidGrade(data.grade) &&
+        data.themeNumber is int &&
+        data.themeNumber >= 1 &&
+        data.themeNumber <= 12 &&
+        data.visualDone is bool &&
+        data.listeningDone is bool &&
+        data.readingDone is bool &&
+        data.writingDone is bool &&
+        data.speakingDone is bool &&
+        data.bestScore is int &&
+        data.bestScore >= 0 &&
+        data.bestScore <= 100 &&
+        data.attempts is int &&
+        data.attempts >= 0 &&
+        data.attempts <= 1000 &&
+        data.completed is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomExam(data, expectedId) {
+      return data.id is string &&
+        data.id == expectedId &&
+        data.id.size() >= 3 &&
+        data.id.size() <= 64 &&
+        data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidGrade(data.grade) &&
+        data.term is string &&
+        data.term in ['1. Dönem 1. Yazılı', '1. Dönem 2. Yazılı', '2. Dönem 1. Yazılı', '2. Dönem 2. Yazılı'] &&
+        data.scenario is int &&
+        data.scenario >= 1 &&
+        data.scenario <= 3 &&
+        data.title is string &&
+        data.title.size() >= 3 &&
+        data.title.size() <= 140 &&
+        data.subtitle is string &&
+        data.subtitle.size() >= 3 &&
+        data.subtitle.size() <= 240 &&
+        data.durationMinutes is int &&
+        data.durationMinutes >= 10 &&
+        data.durationMinutes <= 120 &&
+        data.outcomes is string &&
+        data.outcomes.size() >= 5 &&
+        data.outcomes.size() <= 500 &&
+        data.questionPrompt is string &&
+        data.questionPrompt.size() >= 5 &&
+        data.questionPrompt.size() <= 1000 &&
+        data.sampleAnswer is string &&
+        data.sampleAnswer.size() >= 3 &&
+        data.sampleAnswer.size() <= 1000 &&
+        data.updatedDateLabel is string &&
+        data.updatedDateLabel.size() >= 4 &&
+        data.updatedDateLabel.size() <= 40 &&
+        data.authorUid is string &&
+        data.authorUid.size() >= 1 &&
+        data.authorUid.size() <= 128 &&
+        data.authorUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomWorksheet(data, expectedId) {
+      return data.id is string &&
+        data.id == expectedId &&
+        data.id.size() >= 3 &&
+        data.id.size() <= 64 &&
+        data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidGrade(data.grade) &&
+        data.themeNumber is int &&
+        data.themeNumber >= 1 &&
+        data.themeNumber <= 12 &&
+        data.title is string &&
+        data.title.size() >= 3 &&
+        data.title.size() <= 140 &&
+        data.summary is string &&
+        data.summary.size() >= 5 &&
+        data.summary.size() <= 300 &&
+        data.skillFocus is string &&
+        data.skillFocus.size() >= 3 &&
+        data.skillFocus.size() <= 80 &&
+        data.updatedDateLabel is string &&
+        data.updatedDateLabel.size() >= 4 &&
+        data.updatedDateLabel.size() <= 40 &&
+        data.authorUid is string &&
+        data.authorUid.size() >= 1 &&
+        data.authorUid.size() <= 128 &&
+        data.authorUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // === User Profiles (Strict Owner-Only PII Isolation) ===
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), request.auth.uid) &&
+        incoming().keys().hasAll([
+          'uid', 'displayName', 'selectedGrade', 'xp',
+          'streakDays', 'lastActiveDate', 'completedCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'uid', 'displayName', 'selectedGrade', 'xp',
+          'streakDays', 'lastActiveDate', 'completedCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().xp == 0 &&
+        incoming().completedCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['selectedGrade', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['xp', 'streakDays', 'lastActiveDate', 'completedCount', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // === Per-Unit Progress Subcollection (Master Gate: Parent Owner) ===
+      match /progress/{unitKey} {
+        allow get: if isValidId(userId) &&
+          isValidId(unitKey) &&
+          isOwner(userId) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isOwner(userId) &&
+          resource.data.uid == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(unitKey) &&
+          isOwner(userId) &&
+          isValidUnitProgress(incoming(), request.auth.uid, unitKey) &&
+          incoming().keys().hasAll([
+            'uid', 'unitKey', 'grade', 'themeNumber',
+            'visualDone', 'listeningDone', 'readingDone',
+            'writingDone', 'speakingDone', 'bestScore',
+            'attempts', 'completed', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'uid', 'unitKey', 'grade', 'themeNumber',
+            'visualDone', 'listeningDone', 'readingDone',
+            'writingDone', 'speakingDone', 'bestScore',
+            'attempts', 'completed', 'updatedAt'
+          ]) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId) &&
+          isValidId(unitKey) &&
+          isOwner(userId) &&
+          isValidUnitProgress(incoming(), userId, unitKey) &&
+          incoming().uid == existing().uid &&
+          incoming().unitKey == existing().unitKey &&
+          incoming().grade == existing().grade &&
+          incoming().themeNumber == existing().themeNumber &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'visualDone', 'listeningDone', 'readingDone',
+            'writingDone', 'speakingDone', 'bestScore',
+            'attempts', 'completed', 'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+    }
+
+    // === Publicly Readable, Admin-Writable Custom Exams ===
+    match /customExams/{examId} {
+      allow get: if isValidId(examId);
+      allow list: if true;
+
+      allow create: if isValidId(examId) &&
+        isAdmin() &&
+        isValidCustomExam(incoming(), examId) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'id', 'grade', 'term', 'scenario', 'title', 'subtitle',
+          'durationMinutes', 'outcomes', 'questionPrompt', 'sampleAnswer',
+          'updatedDateLabel', 'authorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'id', 'grade', 'term', 'scenario', 'title', 'subtitle',
+          'durationMinutes', 'outcomes', 'questionPrompt', 'sampleAnswer',
+          'updatedDateLabel', 'authorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(examId) &&
+        isAdmin() &&
+        isValidCustomExam(incoming(), examId) &&
+        incoming().id == existing().id &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'grade', 'term', 'scenario', 'title', 'subtitle',
+          'durationMinutes', 'outcomes', 'questionPrompt', 'sampleAnswer',
+          'updatedDateLabel', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(examId) && isAdmin();
+    }
+
+    // === Publicly Readable, Admin-Writable Custom Worksheets ===
+    match /customWorksheets/{worksheetId} {
+      allow get: if isValidId(worksheetId);
+      allow list: if true;
+
+      allow create: if isValidId(worksheetId) &&
+        isAdmin() &&
+        isValidCustomWorksheet(incoming(), worksheetId) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'id', 'grade', 'themeNumber', 'title', 'summary',
+          'skillFocus', 'updatedDateLabel', 'authorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'id', 'grade', 'themeNumber', 'title', 'summary',
+          'skillFocus', 'updatedDateLabel', 'authorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(worksheetId) &&
+        isAdmin() &&
+        isValidCustomWorksheet(incoming(), worksheetId) &&
+        incoming().id == existing().id &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'grade', 'themeNumber', 'title', 'summary',
+          'skillFocus', 'updatedDateLabel', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(worksheetId) && isAdmin();
+    }
+  }
+}
