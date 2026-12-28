@@ -12,6 +12,7 @@ import { GamesPage } from './components/GamesPage';
 import { WorksheetsPage } from './components/WorksheetsPage';
 import { ExamsPage } from './components/ExamsPage';
 import { ProfilePage } from './components/ProfilePage';
+import { LanguagePage } from './components/LanguagePage';
 
 function AppShell() {
   const { user, profile, updateSelectedGrade } = useAuth();
@@ -106,6 +107,17 @@ function AppShell() {
           <InteractiveLesson
             unit={activeUnit}
             onExit={() => navigate('units')}
+          />
+        )}
+
+        {['primary', 'middle', 'high', 'english', 'german'].includes(view) && (
+          <LanguagePage
+            view={view}
+            onNavigate={navigate}
+            onGrade={(grade) => {
+              handleGradeChange(grade);
+              navigate('units');
+            }}
           />
         )}
 

@@ -1,6 +1,6 @@
 export type GradeLevel = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 
-export type AppView = 'home' | 'units' | 'lesson' | 'games' | 'worksheets' | 'exams' | 'profile';
+export type AppView = 'home' | 'units' | 'lesson' | 'games' | 'worksheets' | 'exams' | 'profile' | 'primary' | 'middle' | 'high' | 'english' | 'german';
 
 export interface VocabItem {
   word: string;

@@ -11,10 +11,14 @@ interface HeaderProps {
 
 const NAV_ITEMS: { view: AppView; label: string }[] = [
   { view: 'home', label: 'Ana Sayfa' },
-  { view: 'units', label: 'Üniteler' },
   { view: 'games', label: 'Oyunlar' },
-  { view: 'worksheets', label: 'Çalışma Kağıtları' },
+  { view: 'primary', label: 'İlkokul' },
+  { view: 'middle', label: 'Ortaokul' },
+  { view: 'high', label: 'Lise' },
+  { view: 'english', label: 'İngilizce' },
+  { view: 'german', label: 'Almanca' },
   { view: 'exams', label: 'Yazılılar' },
+  { view: 'worksheets', label: 'Kağıtlar' },
 ];
 
 export function Header({ currentView, onNavigate, onOpenAuth }: HeaderProps) {
@@ -46,7 +50,7 @@ export function Header({ currentView, onNavigate, onOpenAuth }: HeaderProps) {
         {/* Zone 2: 4 concise single-line text nav links */}
         <nav
           aria-label="Ana menü"
-          className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600"
+          className="hidden lg:flex items-center gap-4 text-sm font-medium text-slate-600"
         >
           {NAV_ITEMS.map((item) => {
             const active =
@@ -92,7 +96,7 @@ export function Header({ currentView, onNavigate, onOpenAuth }: HeaderProps) {
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="md:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
+            className="lg:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
             aria-label={mobileOpen ? 'Menüyü kapat' : 'Menüyü aç'}
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -102,7 +106,7 @@ export function Header({ currentView, onNavigate, onOpenAuth }: HeaderProps) {
 
       {/* Compact mobile navigation drawer */}
       {mobileOpen && (
-        <nav className="md:hidden border-t border-slate-200 bg-white px-4 py-3 flex flex-col gap-1">
+        <nav className="lg:hidden border-t border-slate-200 bg-white px-4 py-3 flex flex-col gap-1">
           {NAV_ITEMS.map((item) => {
             const active =
               currentView === item.view ||

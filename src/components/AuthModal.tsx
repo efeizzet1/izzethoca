@@ -51,7 +51,7 @@ export function AuthModal({ open, reasonText, onClose, onSuccess }: AuthModalPro
         </h2>
         <p className="mt-2 text-sm text-slate-600 leading-relaxed">
           {reasonText ||
-            '2. sınıftan 8. sınıfa tüm interaktif ünite derslerini çözmek ve ilerlemeni kaydetmek için Google hesabınla giriş yap.'}
+            '2. sınıftan 12. sınıfa tüm interaktif ünite derslerini çözmek ve ilerlemeni kaydetmek için Google hesabınla giriş yap.'}
         </p>
 
         <ul className="mt-5 space-y-2.5 text-sm text-slate-700 border-t border-slate-100 pt-5">

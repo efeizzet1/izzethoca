@@ -81,7 +81,7 @@ export function HomePage({ onSelectGrade, onNavigate, onOpenAuth, isSignedIn }: 
               2–12. Sınıf İnteraktif İngilizce Platformu
             </p>
             <h1 className="font-display text-4xl sm:text-5xl font-bold text-[#0F172A] leading-[1.1] tracking-tight text-balance">
-              Oyunlarla, dinleyerek ve yazarak İngilizce öğren.
+              Yeni bir dil, yeni bir dünya: İngilizce ve Almanca adım adım.
             </h1>
             <p className="mt-5 text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
               İlkokul, ortaokul ve lise seviyesine özel tamamen İngilizce üniteler, kelime oyunları, çalışma kağıtları ve güncel yazılı senaryoları tek çatı altında.
