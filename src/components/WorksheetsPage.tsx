@@ -104,16 +104,18 @@ export function WorksheetsPage({
 
   if (activeWorksheet) {
     let correctCount = 0;
-    activeWorksheet.questions.forEach((q) => {
-      if (q.type === 'mcq' && mcqAnswers[q.id] === q.answer) {
+    activeWorksheet.questions.forEach((q, idx) => {
+      const qId = q.id ?? String(idx);
+      const ansStr = String(q.answer ?? '');
+      if (q.type === 'mcq' && mcqAnswers[qId] === ansStr) {
         correctCount += 1;
       } else if (
         q.type === 'fill' &&
-        (fillAnswers[q.id] || '').trim().toLowerCase() === q.answer.toLowerCase()
+        (fillAnswers[qId] || '').trim().toLowerCase() === ansStr.toLowerCase()
       ) {
         correctCount += 1;
       } else if (q.type === 'match' && q.pairs) {
-        const picked = matchSelections[q.id] || {};
+        const picked = matchSelections[qId] || {};
         const allOk = q.pairs.every((p) => picked[p.left] === p.right);
         if (allOk) correctCount += 1;
       }
@@ -123,7 +125,7 @@ export function WorksheetsPage({
     const pct = totalQ > 0 ? Math.round((correctCount / totalQ) * 100) : 0;
 
     return (
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10">
+      <div className="page-container py-10">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
@@ -183,18 +185,20 @@ export function WorksheetsPage({
 
         <div className="mt-6 space-y-5">
           {activeWorksheet.questions.map((q, idx) => {
-            const isMcqOk = q.type === 'mcq' && mcqAnswers[q.id] === q.answer;
+            const qId = q.id ?? String(idx);
+            const ansStr = String(q.answer ?? '');
+            const isMcqOk = q.type === 'mcq' && mcqAnswers[qId] === ansStr;
             const isFillOk =
               q.type === 'fill' &&
-              (fillAnswers[q.id] || '').trim().toLowerCase() === q.answer.toLowerCase();
+              (fillAnswers[qId] || '').trim().toLowerCase() === ansStr.toLowerCase();
             const isMatchOk =
               q.type === 'match' &&
-              q.pairs?.every((p) => (matchSelections[q.id] || {})[p.left] === p.right);
+              q.pairs?.every((p) => (matchSelections[qId] || {})[p.left] === p.right);
             const rowOk = isMcqOk || isFillOk || isMatchOk;
 
             return (
               <div
-                key={q.id}
+                key={qId}
                 className="bg-white border border-slate-200 rounded-xl p-6"
               >
                 <div className="flex items-start justify-between gap-4">
@@ -224,8 +228,8 @@ export function WorksheetsPage({
                 {q.type === 'mcq' && q.options && (
                   <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {q.options.map((opt) => {
-                      const active = mcqAnswers[q.id] === opt;
-                      const isAnswer = opt === q.answer;
+                      const active = mcqAnswers[qId] === opt;
+                      const isAnswer = opt === ansStr;
                       let cls =
                         'border-slate-200 bg-white text-slate-800 hover:border-[#0B5D6B]';
                       if (checked) {
@@ -240,7 +244,7 @@ export function WorksheetsPage({
                           type="button"
                           disabled={checked}
                           onClick={() =>
-                            setMcqAnswers((prev) => ({ ...prev, [q.id]: opt }))
+                            setMcqAnswers((prev) => ({ ...prev, [qId]: opt }))
                           }
                           className={`p-3 rounded-lg border text-left text-sm font-medium transition-colors cursor-pointer ${cls}`}
                         >
@@ -255,9 +259,9 @@ export function WorksheetsPage({
                   <input
                     type="text"
                     disabled={checked}
-                    value={fillAnswers[q.id] || ''}
+                    value={fillAnswers[qId] || ''}
                     onChange={(e) =>
-                      setFillAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                      setFillAnswers((prev) => ({ ...prev, [qId]: e.target.value }))
                     }
                     placeholder="Cevabınızı buraya yazın..."
                     className="mt-4 w-full max-w-sm px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:border-[#0B5D6B] outline-none"
@@ -267,7 +271,7 @@ export function WorksheetsPage({
                 {q.type === 'match' && q.pairs && (
                   <div className="mt-4 space-y-2.5">
                     {q.pairs.map((pair) => {
-                      const currentVal = (matchSelections[q.id] || {})[pair.left] || '';
+                      const currentVal = (matchSelections[qId] || {})[pair.left] || '';
                       const rightPool = [...q.pairs!].map((x) => x.right).sort();
                       return (
                         <div
@@ -283,8 +287,8 @@ export function WorksheetsPage({
                             onChange={(e) =>
                               setMatchSelections((prev) => ({
                                 ...prev,
-                                [q.id]: {
-                                  ...(prev[q.id] || {}),
+                                [qId]: {
+                                  ...(prev[qId] || {}),
                                   [pair.left]: e.target.value,
                                 },
                               }))
@@ -307,7 +311,7 @@ export function WorksheetsPage({
 
                 {checked && (
                   <div className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-600 leading-relaxed">
-                    <span className="font-semibold text-slate-900">Cevap:</span> {q.answer}{' '}
+                    <span className="font-semibold text-slate-900">Cevap:</span> {ansStr}{' '}
                     — {q.explanationTr}
                   </div>
                 )}
@@ -340,7 +344,7 @@ export function WorksheetsPage({
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
+    <div className="page-container py-10 sm:py-12">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-slate-200">
         <div>
           <p className="text-xs font-mono text-[#047857]">

@@ -47,6 +47,7 @@ export interface GradeMeta {
   programType: 'TYMM' | 'MEB 2018';
   labelPrefix: 'Theme' | 'Unit';
   cefrLabel: string;
+  cefr?: string;
   themeCount: number;
   weeklyHours: number;
   descriptionTr: string;

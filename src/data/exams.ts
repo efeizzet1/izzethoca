@@ -12,9 +12,30 @@ function buildScenarioQuestions(grade: GradeLevel, scenario: 1 | 2 | 3): ExamQue
   const uB = units[(startIdx + 1) % units.length];
   const uC = units[(startIdx + 2) % units.length];
 
+  const dialogue = uA.dialogue ?? uA.listeningDialogue ?? [];
+  const d0 = dialogue[0];
+  const d1 = dialogue[1];
+  const wA = typeof uA.writingTask === 'object' ? uA.writingTask : undefined;
+  const wB = typeof uB.writingTask === 'object' ? uB.writingTask : undefined;
+  const spC = typeof uC.speakingPrompt === 'object' ? uC.speakingPrompt : undefined;
+  const spOpts = spC?.options ?? [];
+
+  const uANum = uA.themeNumber ?? uA.unitNumber;
+  const uBNum = uB.themeNumber ?? uB.unitNumber;
+  const uCNum = uC.themeNumber ?? uC.unitNumber;
+  const uATitle = uA.themeTitleEn ?? uA.titleEn;
+  const uAWord0 = uA.vocab[0].word ?? uA.vocab[0].en;
+  const uBWord0 = uB.vocab[0].word ?? uB.vocab[0].en;
+  const uCWord0 = uC.vocab[0].word ?? uC.vocab[0].en;
+  const uAEx0 = uA.vocab[0].exampleEn ?? uA.vocab[0].example ?? '';
+  const uBEx0 = uB.vocab[0].exampleEn ?? uB.vocab[0].example ?? '';
+  const uBEx2 = uB.vocab[2].exampleEn ?? uB.vocab[2].example ?? '';
+  const uCEx1 = uC.vocab[1].exampleEn ?? uC.vocab[1].example ?? '';
+  const d1Text = d1?.en ?? d1?.line ?? '';
+
   const readingText = [
-    uA.dialogue.map((d) => `${d.name}: "${d.en}"`).join(' '),
-    uB.vocab[0].exampleEn,
+    dialogue.map((d) => `${d.name ?? d.speaker}: "${d.en ?? d.line}"`).join(' '),
+    uBEx0,
   ].join(' ');
 
   const q1: ExamQuestion = {
@@ -22,16 +43,16 @@ function buildScenarioQuestions(grade: GradeLevel, scenario: 1 | 2 | 3): ExamQue
     sectionTitle: 'Dinleme ve Anlama (Listening)',
     points: 20,
     type: 'listening_mcq',
-    outcomeCode: `${getOutcomePrefix(grade)}.${uA.themeNumber}.L1`,
-    listeningScript: `${uA.dialogue[0].en} ${uA.dialogue[1].en}`,
-    prompt: `Dinleme kaydını dinleyiniz. "${uA.vocab[0].word}" veya diyalogdaki ana fikre en uygun ifade hangisidir?`,
+    outcomeCode: `${getOutcomePrefix(grade)}.${uANum}.L1`,
+    listeningScript: `${d0?.en ?? d0?.line ?? ''} ${d1Text}`.trim(),
+    prompt: `Dinleme kaydını dinleyiniz. "${uAWord0}" veya diyalogdaki ana fikre en uygun ifade hangisidir?`,
     options: [
-      uA.dialogue[1].en,
-      uB.vocab[2].exampleEn,
-      uC.vocab[1].exampleEn,
-      `I am looking for a ${uC.vocab[0].word.toLowerCase()}.`,
+      d1Text,
+      uBEx2,
+      uCEx1,
+      `I am looking for a ${uCWord0.toLowerCase()}.`,
     ],
-    correctAnswer: uA.dialogue[1].en,
+    correctAnswer: d1Text,
     rubricHintTr: 'Ses kaydındaki ikinci konuşmacının doğrudan yanıtını ayırt etmesi beklenir (20 tam puan).',
   };
 
@@ -40,9 +61,9 @@ function buildScenarioQuestions(grade: GradeLevel, scenario: 1 | 2 | 3): ExamQue
     sectionTitle: 'Okuduğunu Anlama (Reading)',
     points: 20,
     type: 'mcq',
-    outcomeCode: `${getOutcomePrefix(grade)}.${uB.themeNumber}.R1`,
+    outcomeCode: `${getOutcomePrefix(grade)}.${uBNum}.R1`,
     readingPassage: readingText,
-    prompt: `Yukarıdaki kısa metne göre "${uB.vocab[0].word}" kelimesinin Türkçe anlamı nedir?`,
+    prompt: `Yukarıdaki kısa metne göre "${uBWord0}" kelimesinin Türkçe anlamı nedir?`,
     options: Array.from(
       new Set([uB.vocab[0].tr, uA.vocab[2].tr, uC.vocab[3].tr, uB.vocab[4].tr])
     ).slice(0, 4).sort(),
@@ -55,10 +76,10 @@ function buildScenarioQuestions(grade: GradeLevel, scenario: 1 | 2 | 3): ExamQue
     sectionTitle: 'Boşluk Doldurma (Language Use)',
     points: 20,
     type: 'fill',
-    outcomeCode: `${getOutcomePrefix(grade)}.${uB.themeNumber}.G1`,
-    prompt: `Aşağıdaki cümleyi uygun kelime ile tamamlayınız:\n"${uB.writingTask.fillBlankSentence}"  (İpucu: ${uB.writingTask.hintTr})`,
-    correctAnswer: uB.writingTask.missingWord,
-    rubricHintTr: `Doğru kelime: "${uB.writingTask.missingWord}". Büyük/küçük harf duyarsız tam puan (20 puan).`,
+    outcomeCode: `${getOutcomePrefix(grade)}.${uBNum}.G1`,
+    prompt: `Aşağıdaki cümleyi uygun kelime ile tamamlayınız:\n"${wB?.fillBlankSentence ?? ''}"  (İpucu: ${wB?.hintTr ?? ''})`,
+    correctAnswer: wB?.missingWord ?? '',
+    rubricHintTr: `Doğru kelime: "${wB?.missingWord ?? ''}". Büyük/küçük harf duyarsız tam puan (20 puan).`,
   };
 
   const q4: ExamQuestion = {
@@ -66,10 +87,10 @@ function buildScenarioQuestions(grade: GradeLevel, scenario: 1 | 2 | 3): ExamQue
     sectionTitle: 'İletişimsel Tepki (Dialogue)',
     points: 20,
     type: 'mcq',
-    outcomeCode: `${getOutcomePrefix(grade)}.${uC.themeNumber}.S1`,
-    prompt: `${uC.speakingPrompt.contextTr}\n"${uC.speakingPrompt.questionEn}"`,
-    options: uC.speakingPrompt.options.map((o) => o.text),
-    correctAnswer: uC.speakingPrompt.options.find((o) => o.correct)?.text || uC.speakingPrompt.options[0].text,
+    outcomeCode: `${getOutcomePrefix(grade)}.${uCNum}.S1`,
+    prompt: `${spC?.contextTr ?? spC?.scenario ?? ''}\n"${spC?.questionEn ?? ''}"`,
+    options: spOpts.map((o) => o.text),
+    correctAnswer: spOpts.find((o) => o.correct)?.text || spOpts[0]?.text || '',
     rubricHintTr: 'Günlük yaşam durumuna uygun ve nazik tepki seçimi (20 tam puan).',
   };
 
@@ -78,9 +99,9 @@ function buildScenarioQuestions(grade: GradeLevel, scenario: 1 | 2 | 3): ExamQue
     sectionTitle: 'Açık Uçlu Yazma (Writing Task)',
     points: 20,
     type: 'open',
-    outcomeCode: `${getOutcomePrefix(grade)}.${uA.themeNumber}.W1`,
-    prompt: `Açık uçlu yazma görevi: "${uA.themeTitleEn}" temasıyla ilgili en az 2 anlamlı İngilizce cümle yazınız. (İpucu yapı: ${uA.grammarFormula})`,
-    correctAnswer: `${uA.writingTask.sentence}. ${uA.vocab[0].exampleEn}`,
+    outcomeCode: `${getOutcomePrefix(grade)}.${uANum}.W1`,
+    prompt: `Açık uçlu yazma görevi: "${uATitle}" temasıyla ilgili en az 2 anlamlı İngilizce cümle yazınız. (İpucu yapı: ${uA.grammarFormula ?? ''})`,
+    correctAnswer: `${wA?.sentence ?? wA?.modelAnswer ?? ''}. ${uAEx0}`,
     rubricHintTr: 'İçerik uygunluğu (8 p), dil bilgisi doğruluğu (6 p), kelime zenginliği ve yazım (6 p).',
   };
 
@@ -101,12 +122,12 @@ export const BUILTIN_EXAMS: ExamScenario[] = ALL_GRADES.flatMap((grade) => {
       term,
       scenario,
       title: `${grade}. Sınıf İngilizce — Senaryo ${scenario}`,
-      subtitle: `${focusA.themeTitleEn} ve ${focusB.themeTitleEn} odaklı yeni nesil açık uçlu ve dinleme destekli örnek yazılı.`,
+      subtitle: `${focusA.themeTitleEn ?? focusA.titleEn} ve ${focusB.themeTitleEn ?? focusB.titleEn} odaklı yeni nesil açık uçlu ve dinleme destekli örnek yazılı.`,
       durationMinutes: 40,
       totalPoints: 100,
       outcomes: [
-        `${getOutcomePrefix(grade)}.${focusA.themeNumber}: ${focusA.outcomesTr[0]}`,
-        `${getOutcomePrefix(grade)}.${focusB.themeNumber}: ${focusB.outcomesTr[0]}`,
+        `${getOutcomePrefix(grade)}.${focusA.themeNumber ?? focusA.unitNumber}: ${focusA.outcomesTr?.[0] ?? focusA.objectives[0] ?? ''}`,
+        `${getOutcomePrefix(grade)}.${focusB.themeNumber ?? focusB.unitNumber}: ${focusB.outcomesTr?.[0] ?? focusB.objectives[0] ?? ''}`,
         'Dinleme, okuma, dil kullanımı ve açık uçlu yazma becerilerini bütüncül ölçer.',
       ],
       updatedDateLabel: 'Güncel',

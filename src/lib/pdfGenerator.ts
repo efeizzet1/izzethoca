@@ -191,7 +191,7 @@ export async function downloadWorksheetPdf(
   doc.drawHeader(
     `${worksheet.grade}. Sınıf İngilizce Çalışma Kağıdı`,
     worksheet.title,
-    worksheet.summary,
+    worksheet.summary ?? '',
     `${worksheet.themeLabel}  |  Beceri: ${worksheet.skillFocus}  |  Düzey: ${worksheet.difficulty}  |  Süre: ${worksheet.estimatedMinutes} dk`
   );
 
@@ -206,7 +206,7 @@ export async function downloadWorksheetPdf(
 
     doc.y += 14;
     doc.drawTextBlock(
-      `${idx + 1}. ${q.instructionTr}`,
+      `${idx + 1}. ${q.instructionTr ?? ''}`,
       MARGIN_X,
       CONTENT_W,
       '700 22px "Plus Jakarta Sans", system-ui, sans-serif',
@@ -281,7 +281,7 @@ export async function downloadWorksheetPdf(
         28
       );
       doc.drawTextBlock(
-        `Açıklama: ${q.explanationTr}`,
+        `Açıklama: ${q.explanationTr ?? ''}`,
         MARGIN_X + 18,
         CONTENT_W - 18,
         '400 19px "DM Sans", system-ui, sans-serif',
@@ -306,17 +306,18 @@ export async function downloadExamPdf(
     `İzzet Hoca  ·  ${exam.grade}. Sınıf ${exam.term}  ·  Senaryo ${exam.scenario}`
   );
 
+  const outcomes = exam.outcomes ?? [];
   doc.drawHeader(
     `${exam.grade}. Sınıf ${exam.term} — Senaryo ${exam.scenario}`,
     exam.title,
-    exam.subtitle,
-    `Toplam Puan: ${exam.totalPoints}  |  Önerilen Süre: ${exam.durationMinutes} dk  |  Güncelleme: ${exam.updatedDateLabel}`
+    exam.subtitle ?? '',
+    `Toplam Puan: ${exam.totalPoints}  |  Önerilen Süre: ${exam.durationMinutes} dk  |  Güncelleme: ${exam.updatedDateLabel ?? 'Güncel'}`
   );
 
   // Outcomes summary
   doc.ensureSpace(90);
   doc.ctx.fillStyle = COLOR_SURFACE;
-  doc.ctx.fillRect(MARGIN_X, doc.y, CONTENT_W, 18 + exam.outcomes.length * 28 + 18);
+  doc.ctx.fillRect(MARGIN_X, doc.y, CONTENT_W, 18 + outcomes.length * 28 + 18);
   const boxY = doc.y;
   doc.y += 28;
   doc.drawTextBlock(
@@ -327,7 +328,7 @@ export async function downloadExamPdf(
     COLOR_ACCENT,
     26
   );
-  exam.outcomes.forEach((out) => {
+  outcomes.forEach((out) => {
     doc.drawTextBlock(
       `• ${out}`,
       MARGIN_X + 24,
@@ -337,7 +338,7 @@ export async function downloadExamPdf(
       26
     );
   });
-  doc.y = Math.max(doc.y + 24, boxY + 18 + exam.outcomes.length * 28 + 38);
+  doc.y = Math.max(doc.y + 24, boxY + 18 + outcomes.length * 28 + 38);
 
   exam.questions.forEach((q, idx) => {
     doc.ensureSpace(170);

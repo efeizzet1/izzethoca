@@ -1,9 +1,25 @@
-import { useState } from 'react';
-import { ArrowRight, CheckCircle2, FileDown, Lock, Play } from 'lucide-react';
-import type { CurriculumUnit, GradeLevel } from '../types';
-import { getUnitDisplayLabel, getUnitsByGrade, GRADE_META, LEVEL_GROUPS } from '../data/curriculum';
+import React, { useMemo, useState } from 'react';
+import {
+  BookOpen,
+  CheckCircle2,
+  Download,
+  GraduationCap,
+  Lock,
+  Play,
+  Sparkles,
+  Trophy,
+  X,
+  Volume2,
+  Layers,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ALL_GRADES, GRADE_META, getUnitsByGrade } from '../data/curriculum';
 import { downloadVocabListPdf } from '../lib/pdfGenerator';
+import { speakText } from '../lib/audio';
+import { ProgressionTree } from './ProgressionTree';
+import { UnitVocabLab } from './UnitVocabLab';
+import { LeaderboardWidget } from './LeaderboardWidget';
+import type { CurriculumUnit, GradeLevel, SchoolStage, SkillNode } from '../types';
 
 interface UnitsPageProps {
   selectedGrade: GradeLevel;
@@ -12,29 +28,91 @@ interface UnitsPageProps {
   onOpenAuth: (reason?: string) => void;
 }
 
-export function UnitsPage({
+const NODE_STEPS: {
+  kind: SkillNode['kind'];
+  title: string;
+  subtitle: string;
+  xpReward: number;
+}[] = [
+  { kind: 'vocab', title: 'Vocabulary Lab', subtitle: '100+ Kelime & Kartlar', xpReward: 25 },
+  { kind: 'grammar', title: 'Grammar Studio', subtitle: 'Kurallar & Tablolar', xpReward: 25 },
+  { kind: 'reading', title: 'Reading Focus', subtitle: 'Detaylı Metin & Sorular', xpReward: 30 },
+  { kind: 'listening', title: 'Listening Lab', subtitle: 'Sesli Diyalog & Anlama', xpReward: 30 },
+  { kind: 'speaking', title: 'Speaking Studio', subtitle: 'Rol Yapma & Kalıplar', xpReward: 30 },
+  { kind: 'writing', title: 'Writing Workshop', subtitle: 'Rehberli Yazma Atölyesi', xpReward: 35 },
+  { kind: 'checkpoint', title: 'Mastery Check', subtitle: 'Ünite Sonu Testi', xpReward: 50 },
+];
+
+export const UnitsPage: React.FC<UnitsPageProps> = ({
   selectedGrade,
   onChangeGrade,
   onStartUnit,
   onOpenAuth,
-}: UnitsPageProps) {
-  const { user, progressMap } = useAuth();
+}) => {
+  const { user, progressMap, nodeProgressMap, awardXp } = useAuth();
+  const [viewMode, setViewMode] = useState<'tree' | 'cards'>('tree');
+  const [vocabModalUnit, setVocabModalUnit] = useState<CurriculumUnit | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
-  const units = getUnitsByGrade(selectedGrade);
+
+  const isPrimary = selectedGrade <= 4;
+  const schoolStage: SchoolStage =
+    selectedGrade <= 4 ? 'primary' : selectedGrade <= 8 ? 'middle' : 'high';
+  const units = useMemo(() => getUnitsByGrade(selectedGrade), [selectedGrade]);
   const meta = GRADE_META[selectedGrade];
 
-  const handleDownloadUnitVocab = async (unit: CurriculumUnit) => {
+  const skillNodes = useMemo<SkillNode[]>(() => {
+    const nodes: SkillNode[] = [];
+    let order = 1;
+    for (const unit of units) {
+      for (const step of NODE_STEPS) {
+        nodes.push({
+          id: `${unit.unitKey}_${step.kind}`,
+          trackKey: `school_en_g${selectedGrade}`,
+          order: order++,
+          unitNumber: unit.unitNumber,
+          unitTitle: unit.titleEn,
+          title: step.title,
+          subtitle: step.subtitle,
+          kind: step.kind,
+          xpReward: step.xpReward,
+          lang: 'en',
+          stage: schoolStage,
+          grade: selectedGrade,
+          cefr: unit.cefr,
+          targetTab: step.kind,
+        });
+      }
+    }
+    return nodes;
+  }, [units, selectedGrade, schoolStage]);
+
+  const completedUnitsCount = useMemo(
+    () => units.filter((u) => progressMap[u.unitKey]?.completed).length,
+    [units, progressMap]
+  );
+
+  const handleSelectNode = (node: SkillNode) => {
+    const unit = units.find((u) => node.id.startsWith(`${u.unitKey}_`));
+    if (!unit) return;
+    if (node.kind === 'vocab') {
+      setVocabModalUnit(unit);
+      return;
+    }
+    onStartUnit(unit);
+  };
+
+  const handleDownloadPdf = async (unit: CurriculumUnit) => {
     setDownloadingKey(unit.unitKey);
     try {
       await downloadVocabListPdf(
         unit.grade,
-        `${getUnitDisplayLabel(unit.grade, unit.themeNumber)}: ${unit.themeTitleEn}`,
+        unit.titleEn,
         unit.vocab.map((v) => ({
-          word: v.word,
-          phonetic: v.phonetic,
+          word: v.en,
+          phonetic: v.phonetic || '',
           tr: v.tr,
-          exampleEn: v.exampleEn,
-          themeLabel: getUnitDisplayLabel(unit.grade, unit.themeNumber),
+          exampleEn: v.exampleEn ?? v.example ?? '',
+          themeLabel: `Unit ${unit.unitNumber}: ${unit.titleEn}`,
         }))
       );
     } finally {
@@ -42,189 +120,380 @@ export function UnitsPage({
     }
   };
 
-  const completedInGrade = units.filter((u) => progressMap[u.unitKey]?.completed).length;
-  const pct = units.length > 0 ? Math.round((completedInGrade / units.length) * 100) : 0;
-
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-slate-200">
-        <div>
-          <p className="text-xs font-mono text-[#0B5D6B] tabular-nums">
-            {meta.stageTr} · {meta.cefrLabel}
-          </p>
-          <h1 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-slate-900">
-            {selectedGrade}. Sınıf İnteraktif Üniteleri
-          </h1>
-          <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-2xl">
-            {meta.descriptionTr} Her ünite görsel kart, dinleme, okuma, yazma ve diyalog aşamalarından oluşur.
-          </p>
-        </div>
+    <div
+      className={`min-h-screen transition-colors duration-300 ${
+        isPrimary ? 'theme-primary bg-[#fffbf2]' : 'bg-slate-50'
+      }`}
+    >
+      <div className="page-container py-8">
+        {/* Top Banner */}
+        <div
+          className={`border p-6 shadow-sm sm:p-8 ${
+            isPrimary
+              ? 'rounded-[2rem] border-amber-200 bg-gradient-to-br from-amber-50 via-white to-sky-50'
+              : 'rounded-3xl border-slate-200 bg-white'
+          }`}
+        >
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider">
+                <span
+                  className={
+                    isPrimary ? 'text-amber-700' : 'text-indigo-700'
+                  }
+                >
+                  {meta.label} · {meta.cefr}
+                </span>
+                <span className="text-slate-300">/</span>
+                <span className="text-slate-500">Maarif Model Uyumlu</span>
+              </div>
+              <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+                {isPrimary
+                  ? `${meta.label} İngilizce Macera Ağacı`
+                  : `${meta.label} İngilizce İlerleme Programı`}
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm text-slate-600 sm:text-base">
+                {isPrimary
+                  ? 'Renkli ünitelerde sırayla ilerle, her ünitede 100+ kelime öğren, sesli dinle ve yıldızlarını topla!'
+                  : 'Her ünitede 7 aşamalı beceri ağacını takip et: 100+ kelimelik çalışma laboratuvarı, kapsamlı dil bilgisi, okuma, dinleme, konuşma, yazma ve ünite sonu sınavı.'}
+              </p>
 
-        {user ? (
-          <div className="min-w-[210px] bg-white border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center justify-between text-xs text-slate-600">
-              <span>Sınıf İlerlemesi</span>
-              <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                {completedInGrade}/{units.length} ({pct}%)
-              </span>
+              {/* Progress summary */}
+              <div className="mt-4 flex flex-wrap items-center gap-5 text-sm">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+                  <BookOpen className={`h-4 w-4 ${isPrimary ? 'text-amber-500' : 'text-indigo-600'}`} />
+                  <span className="tabular-nums">{units.length}</span> Ünite
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span className="tabular-nums">
+                    {completedUnitsCount} / {units.length}
+                  </span>{' '}
+                  Tamamlandı
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                  <Layers className={`h-4 w-4 ${isPrimary ? 'text-sky-500' : 'text-indigo-600'}`} />
+                  <span className="tabular-nums">{skillNodes.length}</span> Ağaç Adımı
+                </span>
+              </div>
             </div>
-            <div className="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
-              <div
-                className="h-full bg-[#0B5D6B] transition-all duration-300"
-                style={{ width: `${pct}%` }}
-              />
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setViewMode('tree')}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold transition ${
+                  isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                } ${
+                  viewMode === 'tree'
+                    ? isPrimary
+                      ? 'bg-amber-500 text-white shadow-sm'
+                      : 'bg-slate-900 text-white'
+                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Sparkles className="h-4 w-4" />
+                İlerleme Ağacı
+              </button>
+              <button
+                onClick={() => setViewMode('cards')}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold transition ${
+                  isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                } ${
+                  viewMode === 'cards'
+                    ? isPrimary
+                      ? 'bg-amber-500 text-white shadow-sm'
+                      : 'bg-slate-900 text-white'
+                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <BookOpen className="h-4 w-4" />
+                Ünite Listesi
+              </button>
             </div>
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() =>
-              onOpenAuth(
-                'İnteraktif ünite derslerine başlamak ve gelişimini kaydetmek için Google hesabınla ücretsiz giriş yap.'
-              )
-            }
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start md:self-auto"
-          >
-            <Lock className="w-4 h-4" />
-            Ünite Erişimi İçin Giriş Yap
-          </button>
-        )}
-      </div>
 
-      {/* Grade Segmented Selector */}
-      <div
-        role="tablist"
-        aria-label="Sınıf seviyesi seçimi"
-        className="mt-6 flex items-center gap-1.5 overflow-x-auto pb-2"
-      >
-        {LEVEL_GROUPS.map((group, groupIdx) => (
-          <div key={group.id} className="flex items-center gap-1.5 shrink-0">
-            {groupIdx > 0 && (
-              <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
-            )}
-            <span className="text-xs font-mono text-slate-500 whitespace-nowrap shrink-0 px-1.5">
-              {group.labelTr}
-            </span>
-            {group.grades.map((grade) => {
-              const active = grade === selectedGrade;
+          {/* Grade selector */}
+          <div className="mt-6 flex flex-wrap gap-2 border-t border-slate-200/80 pt-5">
+            {ALL_GRADES.map((g) => {
+              const active = g === selectedGrade;
+              const gPrimary = g <= 4;
               return (
                 <button
-                  key={grade}
-                  role="tab"
-                  aria-selected={active}
-                  type="button"
-                  onClick={() => onChangeGrade(grade)}
-                  className={`px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  key={g}
+                  onClick={() => onChangeGrade(g)}
+                  className={`px-3.5 py-2 text-xs font-bold transition whitespace-nowrap ${
+                    gPrimary ? 'rounded-2xl' : 'rounded-lg'
+                  } ${
                     active
-                      ? 'bg-[#0B5D6B] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
+                      ? gPrimary
+                        ? 'bg-amber-500 text-white shadow-sm'
+                        : 'bg-indigo-600 text-white shadow-sm'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                   }`}
                 >
-                  {grade}. Sınıf
+                  {g}. Sınıf
                 </button>
               );
             })}
           </div>
-        ))}
-      </div>
+        </div>
 
-      {/* Units Grid */}
-      <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-5 animate-fade-up">
-        {units.map((unit) => {
-          const prog = progressMap[unit.unitKey];
-          const doneStages = prog
-            ? [
-                prog.visualDone,
-                prog.listeningDone,
-                prog.readingDone,
-                prog.writingDone,
-                prog.speakingDone,
-              ].filter(Boolean).length
-            : 0;
-          const isCompleted = Boolean(prog?.completed);
+        {/* Main Content Grid + Inline Leaderboard */}
+        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_330px]">
+          <div className="min-w-0">
+            {!user && (
+              <div
+                className={`mb-6 flex flex-col gap-3 border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                  isPrimary
+                    ? 'rounded-3xl border-amber-200 bg-amber-50/70'
+                    : 'rounded-2xl border-indigo-200 bg-indigo-50/70'
+                }`}
+              >
+                <div className="flex items-center gap-3 text-sm text-slate-800">
+                  <Lock className={`h-5 w-5 shrink-0 ${isPrimary ? 'text-amber-600' : 'text-indigo-600'}`} />
+                  <span>
+                    İlerlemeni, kelime ustalığını ve XP sıralamanı kaydetmek için giriş yapabilirsin.
+                  </span>
+                </div>
+                <button
+                  onClick={() => onOpenAuth('İlerlemeni ve XP puanlarını kaydetmek için giriş yap.')}
+                  className={`shrink-0 px-4 py-2 text-xs font-bold text-white transition ${
+                    isPrimary
+                      ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                      : 'rounded-xl bg-indigo-600 hover:bg-indigo-700'
+                  }`}
+                >
+                  Giriş Yap / Üye Ol
+                </button>
+              </div>
+            )}
 
-          return (
-            <article
-              key={unit.unitKey}
-              className="card-lift bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between hover:border-[#0B5D6B]"
+            {viewMode === 'tree' ? (
+              <ProgressionTree
+                nodes={skillNodes}
+                progressMap={nodeProgressMap}
+                onSelectNode={handleSelectNode}
+                title={`${meta.label} İngilizce Beceri Ağacı`}
+                subtitle="Her adımı tamamladıkça bir sonraki halka açılır ve XP kazanırsın."
+                theme={isPrimary ? 'primary' : 'default'}
+              />
+            ) : (
+              <div className="grid gap-5 sm:grid-cols-2">
+                {units.map((unit) => {
+                  const prog = progressMap[unit.unitKey];
+                  const doneTabs = prog?.completedTabs?.length ?? 0;
+                  const totalTabs = 7;
+                  const pct = prog?.completed
+                    ? 100
+                    : Math.min(100, Math.round((doneTabs / totalTabs) * 100));
+
+                  return (
+                    <div
+                      key={unit.unitKey}
+                      className={`flex flex-col border bg-white p-5 shadow-sm transition hover:shadow-md ${
+                        isPrimary
+                          ? 'rounded-[2rem] border-amber-200 hover:border-amber-300'
+                          : 'rounded-2xl border-slate-200 hover:border-indigo-300'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <span
+                            className={`text-xs font-bold uppercase tracking-wide ${
+                              isPrimary ? 'text-amber-600' : 'text-indigo-600'
+                            }`}
+                          >
+                            Unit {unit.unitNumber} · {unit.cefr}
+                          </span>
+                          <h3 className="mt-1 font-display text-lg font-bold text-slate-900">
+                            {unit.titleEn}
+                          </h3>
+                          <p className="mt-1 text-xs text-slate-500">{unit.subTheme}</p>
+                        </div>
+                        {prog?.completed && (
+                          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                        )}
+                      </div>
+
+                      {unit.objectives && unit.objectives.length > 0 && (
+                        <ul className="mt-3 space-y-1 text-xs text-slate-600">
+                          {unit.objectives.slice(0, 2).map((obj, idx) => (
+                            <li key={idx} className="truncate">
+                              • {obj}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {/* Progress Bar */}
+                      <div className="mt-4">
+                        <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
+                          <span>İlerleme</span>
+                          <span className="font-semibold tabular-nums text-slate-800">%{pct}</span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              isPrimary ? 'bg-amber-500' : 'bg-indigo-600'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Quick Vocab Preview */}
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {unit.vocab.slice(0, 3).map((v) => (
+                          <button
+                            key={v.en}
+                            type="button"
+                            onClick={() => speakText(v.en, 'en-GB')}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100"
+                          >
+                            <Volume2 className="h-3 w-3 text-slate-400" />
+                            {v.en}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+                        <button
+                          onClick={() => onStartUnit(unit)}
+                          className={`inline-flex flex-1 items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-white transition ${
+                            isPrimary
+                              ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                              : 'rounded-xl bg-slate-900 hover:bg-slate-800'
+                          }`}
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          Dersi Başlat
+                        </button>
+                        <button
+                          onClick={() => setVocabModalUnit(unit)}
+                          className={`inline-flex items-center gap-1.5 border px-3 py-2.5 text-xs font-bold transition ${
+                            isPrimary
+                              ? 'rounded-2xl border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                              : 'rounded-xl border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
+                          }`}
+                        >
+                          <GraduationCap className="h-3.5 w-3.5" />
+                          100+ Kelime
+                        </button>
+                        <button
+                          onClick={() => handleDownloadPdf(unit)}
+                          disabled={downloadingKey === unit.unitKey}
+                          title="Kelime Listesi PDF İndir"
+                          className={`inline-flex items-center justify-center border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 ${
+                            isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                          }`}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Right Sidebar: Inline Grade Leaderboard */}
+          <aside className="space-y-6">
+            <LeaderboardWidget
+              variant="inline"
+              grade={selectedGrade}
+              schoolStage={schoolStage}
+              theme={isPrimary ? 'primary' : 'default'}
+              maxResults={5}
+              title={`${meta.label} Sıralaması`}
+              subtitle="En yüksek XP toplayan öğrenciler"
+            />
+
+            <div
+              className={`border bg-white p-5 shadow-sm ${
+                isPrimary
+                  ? 'rounded-[2rem] border-amber-200'
+                  : 'rounded-2xl border-slate-200'
+              }`}
             >
-              <div>
-                <div className="flex items-center justify-between gap-4 text-xs text-slate-500">
-                  <span className="font-mono tabular-nums">
-                    {getUnitDisplayLabel(unit.grade, unit.themeNumber)} · {unit.cefr} · {unit.estimatedMinutes} dk
-                  </span>
-                  {isCompleted ? (
-                    <span className="inline-flex items-center gap-1 text-[#047857] font-semibold">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Tamamlandı
-                    </span>
-                  ) : user && doneStages > 0 ? (
-                    <span className="font-mono text-[#0B5D6B] font-medium tabular-nums">
-                      {doneStages}/5 aşama
-                    </span>
-                  ) : null}
-                </div>
-
-                <h2 className="mt-2.5 font-display text-xl font-bold text-slate-900">
-                  {unit.themeTitleEn}
-                </h2>
-                <p className="mt-3 text-sm text-slate-600 leading-relaxed">
-                  {unit.summaryTr}
-                </p>
-
-                {/* Compact 5-skill checklist line */}
-                <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600">
-                  <span className={prog?.visualDone ? 'text-[#047857] font-semibold' : ''}>
-                    {prog?.visualDone ? '✓ ' : ''}Görsel
-                  </span>
-                  <span className={prog?.listeningDone ? 'text-[#047857] font-semibold' : ''}>
-                    {prog?.listeningDone ? '✓ ' : ''}Dinleme
-                  </span>
-                  <span className={prog?.readingDone ? 'text-[#047857] font-semibold' : ''}>
-                    {prog?.readingDone ? '✓ ' : ''}Okuma
-                  </span>
-                  <span className={prog?.writingDone ? 'text-[#047857] font-semibold' : ''}>
-                    {prog?.writingDone ? '✓ ' : ''}Yazma
-                  </span>
-                  <span className={prog?.speakingDone ? 'text-[#047857] font-semibold' : ''}>
-                    {prog?.speakingDone ? '✓ ' : ''}Konuşma
-                  </span>
-                </div>
+              <div className="flex items-center gap-2 font-display text-sm font-bold text-slate-900">
+                <Trophy className={`h-4 w-4 ${isPrimary ? 'text-amber-500' : 'text-indigo-600'}`} />
+                Ünite Kelime Laboratuvarı
               </div>
-
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                <button
-                  type="button"
-                  disabled={downloadingKey === unit.unitKey}
-                  onClick={() => handleDownloadUnitVocab(unit)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0B5D6B] cursor-pointer disabled:opacity-50"
-                >
-                  <FileDown className="w-3.5 h-3.5" />
-                  {downloadingKey === unit.unitKey ? 'Hazırlanıyor…' : 'Kelime Listesi PDF'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onStartUnit(unit)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] transition-all active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {user ? (
-                    <>
-                      <Play className="w-3.5 h-3.5" />
-                      {isCompleted ? 'Tekrar Et' : doneStages > 0 ? 'Devam Et' : 'Derse Başla'}
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-3.5 h-3.5" />
-                      Giriş Yapıp Başla
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </>
-                  )}
-                </button>
+              <p className="mt-1.5 text-xs text-slate-600">
+                Her ünitede en az 100 özgün kelime, 3D çevirmeli kartlar, sesli okuma, yazma ve eşleştirme alıştırmaları seni bekliyor.
+              </p>
+              <div className="mt-3 flex flex-col gap-2">
+                {units.slice(0, 4).map((u) => (
+                  <button
+                    key={u.unitKey}
+                    onClick={() => setVocabModalUnit(u)}
+                    className={`flex items-center justify-between border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 ${
+                      isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                    }`}
+                  >
+                    <span className="truncate">
+                      U{u.unitNumber}: {u.titleEn}
+                    </span>
+                    <span className={`ml-2 shrink-0 ${isPrimary ? 'text-amber-600' : 'text-indigo-600'}`}>
+                      100+
+                    </span>
+                  </button>
+                ))}
               </div>
-            </article>
-          );
-        })}
+            </div>
+          </aside>
+        </div>
       </div>
+
+      {/* Vocab Lab Modal */}
+      {vocabModalUnit && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-sm sm:p-6">
+          <div
+            className={`relative my-4 w-full max-w-5xl border bg-white p-5 shadow-xl sm:p-7 ${
+              isPrimary ? 'rounded-[2rem] border-amber-200' : 'rounded-3xl border-slate-200'
+            }`}
+          >
+            <div className="mb-4 flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <span className={`text-xs font-bold uppercase tracking-wide ${isPrimary ? 'text-amber-600' : 'text-indigo-600'}`}>
+                  Unit {vocabModalUnit.unitNumber} · {vocabModalUnit.cefr} · 100+ Kelime Lab
+                </span>
+                <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
+                  {vocabModalUnit.titleEn}
+                </h2>
+              </div>
+              <button
+                onClick={() => setVocabModalUnit(null)}
+                className="rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                aria-label="Kapat"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <UnitVocabLab
+              unitKey={vocabModalUnit.unitKey}
+              topic={vocabModalUnit.titleEn}
+              lang="en"
+              level={vocabModalUnit.cefr}
+              stage={schoolStage}
+              seedWords={vocabModalUnit.vocab.map((v) => ({
+                word: v.en,
+                tr: v.tr,
+                pos: v.pos,
+                example: v.example,
+              }))}
+              theme={isPrimary ? 'primary' : 'default'}
+              onXpEarned={(amount) => {
+                if (user) {
+                  void awardXp({ amount, stage: schoolStage, lang: 'en', vocabDelta: 1 });
+                }
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
-}
+};

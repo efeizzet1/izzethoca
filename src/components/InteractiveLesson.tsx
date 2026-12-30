@@ -1,940 +1,1146 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
-  Eye,
+  ClipboardCheck,
   Headphones,
-  MessageSquare,
+  Layers,
   Mic,
   PenTool,
-  RotateCcw,
   Volume2,
   XCircle,
+  AlertTriangle,
+  Sparkles,
 } from 'lucide-react';
-import type { CurriculumUnit } from '../types';
-import { speakEnglish, stopSpeaking } from '../lib/audio';
 import { useAuth } from '../context/AuthContext';
+import { getExpandedUnitContent } from '../data/expandedLessonContent';
+import { speakText, stopSpeaking } from '../lib/audio';
+import { playCorrect, playWrong, playWin } from '../lib/soundFx';
+import { UnitVocabLab } from './UnitVocabLab';
+import type { CurriculumUnit, NodeKind, SchoolStage } from '../types';
 
 interface InteractiveLessonProps {
   unit: CurriculumUnit;
   onExit: () => void;
 }
 
-type StageId = 0 | 1 | 2 | 3 | 4;
-
-const STAGE_META: { id: StageId; label: string; icon: typeof Eye }[] = [
-  { id: 0, label: 'Görsel & Kelime', icon: Eye },
-  { id: 1, label: 'Dinleme', icon: Headphones },
-  { id: 2, label: 'Okuma & Eşleştirme', icon: CheckCircle2 },
-  { id: 3, label: 'Yazma', icon: PenTool },
-  { id: 4, label: 'Konuşma & Diyalog', icon: MessageSquare },
+const TABS: { id: NodeKind; label: string; icon: React.ReactNode; xp: number }[] = [
+  { id: 'vocab', label: '100+ Kelime', icon: <Layers className="h-4 w-4" />, xp: 25 },
+  { id: 'grammar', label: 'Dil Bilgisi', icon: <BookOpen className="h-4 w-4" />, xp: 25 },
+  { id: 'reading', label: 'Okuma', icon: <BookOpen className="h-4 w-4" />, xp: 30 },
+  { id: 'listening', label: 'Dinleme', icon: <Headphones className="h-4 w-4" />, xp: 30 },
+  { id: 'speaking', label: 'Konuşma', icon: <Mic className="h-4 w-4" />, xp: 30 },
+  { id: 'writing', label: 'Yazma', icon: <PenTool className="h-4 w-4" />, xp: 35 },
+  { id: 'checkpoint', label: 'Sınav', icon: <ClipboardCheck className="h-4 w-4" />, xp: 50 },
 ];
 
-export function InteractiveLesson({ unit, onExit }: InteractiveLessonProps) {
-  const { saveUnitProgress } = useAuth();
-  const [stage, setStage] = useState<StageId>(0);
-  const [saving, setSaving] = useState(false);
-  const [finished, setFinished] = useState(false);
+export const InteractiveLesson: React.FC<InteractiveLessonProps> = ({ unit, onExit }) => {
+  const { user, progressMap, saveUnitProgress, markNodeComplete, awardXp } = useAuth();
+  const isPrimary = unit.grade <= 4;
+  const schoolStage: SchoolStage =
+    unit.grade <= 4 ? 'primary' : unit.grade <= 8 ? 'middle' : 'high';
+  const trackKey = `school_en_g${unit.grade}`;
 
-  // Stage completion flags
-  const [stageResults, setStageResults] = useState({
-    visual: false,
-    listening: false,
-    reading: false,
-    writing: false,
-    speaking: false,
-  });
-
-  // Stage 0: Flashcards
-  const [cardIdx, setCardIdx] = useState(0);
-  const [flipped, setFlipped] = useState(false);
-  const [seenCards, setSeenCards] = useState<Set<number>>(() => new Set([0]));
-
-  // Stage 1: Listening quiz
-  const [listenTargetIdx, setListenTargetIdx] = useState(0);
-  const [listenChoice, setListenChoice] = useState<string | null>(null);
-  const [listenScore, setListenScore] = useState(0);
-  const [listenDoneCount, setListenDoneCount] = useState(0);
-
-  // Stage 2: Matching board
-  const [selectedLeft, setSelectedLeft] = useState<string | null>(null);
-  const [matchedWords, setMatchedWords] = useState<Set<string>>(() => new Set());
-  const [matchError, setMatchError] = useState<string | null>(null);
-
-  // Stage 3: Writing (word order + fill blank)
-  const targetTokens = useMemo(
-    () => unit.writingTask.sentence.split(' '),
-    [unit.writingTask.sentence]
-  );
-  const [availableTokens, setAvailableTokens] = useState<string[]>(() =>
-    [...unit.writingTask.sentence.split(' ')].sort((a, b) => a.localeCompare(b))
-  );
-  const [builtTokens, setBuiltTokens] = useState<string[]>([]);
-  const [orderChecked, setOrderChecked] = useState<boolean | null>(null);
-  const [blankInput, setBlankInput] = useState('');
-  const [blankChecked, setBlankChecked] = useState<boolean | null>(null);
-
-  // Stage 4: Dialogue & speaking
-  const [selectedReply, setSelectedReply] = useState<number | null>(null);
-  const [spokenChecked, setSpokenChecked] = useState(false);
-  const [listeningMic, setListeningMic] = useState(false);
-  const [micTranscript, setMicTranscript] = useState('');
-
-  useEffect(() => {
-    return () => stopSpeaking();
-  }, []);
-
-  const shuffledTurkish = useMemo(
-    () => [...unit.vocab].sort((a, b) => a.tr.localeCompare(b.tr)),
-    [unit.vocab]
+  const [activeTab, setActiveTab] = useState<NodeKind>('vocab');
+  const [completedTabs, setCompletedTabs] = useState<string[]>(
+    progressMap[unit.unitKey]?.completedTabs ?? []
   );
 
-  const currentListenItem = unit.vocab[listenTargetIdx % unit.vocab.length];
-  const listenOptions = useMemo(() => {
-    const others = unit.vocab
-      .filter((v) => v.word !== currentListenItem.word)
-      .map((v) => v.tr)
-      .slice(0, 3);
-    return Array.from(new Set([currentListenItem.tr, ...others])).sort();
-  }, [unit.vocab, currentListenItem]);
+  // Reading quiz state
+  const [readingAnswers, setReadingAnswers] = useState<Record<number, number>>({});
+  const [readingChecked, setReadingChecked] = useState(false);
 
-  const handleCardMove = (nextIdx: number) => {
-    setFlipped(false);
-    setCardIdx(nextIdx);
-    const updated = new Set(seenCards);
-    updated.add(nextIdx);
-    setSeenCards(updated);
-    if (updated.size >= unit.vocab.length) {
-      setStageResults((r) => ({ ...r, visual: true }));
+  // Listening state
+  const [showTranscript, setShowTranscript] = useState(true);
+  const [listeningAnswers, setListeningAnswers] = useState<Record<number, number>>({});
+  const [listeningChecked, setListeningChecked] = useState(false);
+
+  // Speaking state
+  const [activeTaskIdx, setActiveTaskIdx] = useState(0);
+  const [showModelSpeaking, setShowModelSpeaking] = useState<Record<number, boolean>>({});
+  const [recording, setRecording] = useState(false);
+  const [speechText, setSpeechText] = useState('');
+
+  // Writing state
+  const [writingDraft, setWritingDraft] = useState('');
+  const [showModelWriting, setShowModelWriting] = useState(false);
+  const [writingSaved, setWritingSaved] = useState(false);
+
+  // Checkpoint quiz state
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [quizScore, setQuizScore] = useState(0);
+
+  const expanded = useMemo(
+    () =>
+      getExpandedUnitContent({
+        unitKey: unit.unitKey,
+        title: unit.titleEn,
+        titleTr: unit.titleTr,
+        lang: 'en',
+        level: unit.cefr,
+        grammarTopic: unit.grammarTitle,
+        seedVocab: unit.vocab.map((v) => ({ word: v.en, tr: v.tr })),
+        baseReading: unit.readingText,
+        baseDialogue: unit.listeningDialogue.map((d) => ({
+          speaker: d.speaker,
+          line: d.line,
+          tr: d.tr,
+        })),
+      }),
+    [unit]
+  );
+
+  const wordCount = useMemo(
+    () => writingDraft.trim().split(/\s+/).filter(Boolean).length,
+    [writingDraft]
+  );
+
+  const markStepDone = async (tab: NodeKind, score = 100) => {
+    const tabMeta = TABS.find((t) => t.id === tab);
+    const xpReward = tabMeta?.xp ?? 25;
+    const isNew = !completedTabs.includes(tab);
+    const nextTabs = isNew ? [...completedTabs, tab] : completedTabs;
+    setCompletedTabs(nextTabs);
+
+    if (user) {
+      await markNodeComplete({
+        nodeId: `${unit.unitKey}_${tab}`,
+        trackKey,
+        stage: schoolStage,
+        lang: 'en',
+        kind: tab,
+        score,
+        xpReward: isNew ? xpReward : 0,
+      });
+      await saveUnitProgress({
+        unitKey: unit.unitKey,
+        grade: unit.grade,
+        completedTabs: nextTabs,
+        quizScore: tab === 'checkpoint' ? score : progressMap[unit.unitKey]?.quizScore ?? 0,
+        completed: tab === 'checkpoint' || nextTabs.length >= TABS.length,
+        xpDelta: isNew ? xpReward : 0,
+        lang: 'en',
+      });
     }
   };
 
-  const handleListenAnswer = (choiceTr: string) => {
-    if (listenChoice !== null) return;
-    setListenChoice(choiceTr);
-    const correct = choiceTr === currentListenItem.tr;
-    if (correct) setListenScore((s) => s + 1);
+  const handleSpeakDialogue = () => {
+    stopSpeaking();
+    const combined = expanded.listeningDialogue
+      .map((d) => `${d.speaker}: ${d.line}`)
+      .join('. ');
+    speakText(combined, 'en-GB', 0.95);
   };
 
-  const handleNextListen = () => {
-    const nextCount = listenDoneCount + 1;
-    setListenDoneCount(nextCount);
-    setListenChoice(null);
-    if (nextCount >= 3) {
-      setStageResults((r) => ({ ...r, listening: true }));
-      setStage(2);
-    } else {
-      const nextIdx = (listenTargetIdx + 1) % unit.vocab.length;
-      setListenTargetIdx(nextIdx);
-      speakEnglish(unit.vocab[nextIdx].word, 0.9);
-    }
+  const handleSpeakDialogueSlow = () => {
+    stopSpeaking();
+    const combined = expanded.listeningDialogue
+      .map((d) => `${d.speaker}: ${d.line}`)
+      .join('. ');
+    speakText(combined, 'en-GB', 0.72);
   };
 
-  const handleMatchRight = (trMeaning: string) => {
-    if (!selectedLeft) {
-      setMatchError('Önce sol taraftan bir İngilizce kelime seç.');
-      return;
-    }
-    const item = unit.vocab.find((v) => v.word === selectedLeft);
-    if (item && item.tr === trMeaning) {
-      const next = new Set(matchedWords);
-      next.add(selectedLeft);
-      setMatchedWords(next);
-      setSelectedLeft(null);
-      setMatchError(null);
-      speakEnglish(item.word, 0.95);
-      if (next.size === unit.vocab.length) {
-        setStageResults((r) => ({ ...r, reading: true }));
-      }
-    } else {
-      setMatchError('Bu çift eşleşmiyor. Tekrar dene.');
-    }
-  };
-
-  const handlePickToken = (token: string, idx: number) => {
-    setOrderChecked(null);
-    setBuiltTokens((prev) => [...prev, token]);
-    setAvailableTokens((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleRemoveBuiltToken = (token: string, idx: number) => {
-    setOrderChecked(null);
-    setAvailableTokens((prev) => [...prev, token]);
-    setBuiltTokens((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleResetOrder = () => {
-    setBuiltTokens([]);
-    setAvailableTokens([...targetTokens].sort((a, b) => a.localeCompare(b)));
-    setOrderChecked(null);
-  };
-
-  const handleCheckWriting = () => {
-    const orderOk = builtTokens.join(' ') === targetTokens.join(' ');
-    const blankOk =
-      blankInput.trim().toLowerCase() === unit.writingTask.missingWord.toLowerCase();
-    setOrderChecked(orderOk);
-    setBlankChecked(blankOk);
-    if (orderOk && blankOk) {
-      setStageResults((r) => ({ ...r, writing: true }));
-    }
-  };
-
-  const handleTryMic = () => {
+  const handleMicPractice = () => {
     const SpeechRec =
-      (window as unknown as Record<string, unknown>).SpeechRecognition ||
-      (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
-
+      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+        .SpeechRecognition ||
+      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+        .webkitSpeechRecognition;
     if (!SpeechRec) {
-      setMicTranscript(
-        'Tarayıcın ses tanımayı desteklemiyor. Cümleyi sesli oku ve aşağıdaki "Sesli okudum" kutucuğunu işaretle.'
-      );
-      setSpokenChecked(true);
-      setStageResults((r) => ({ ...r, speaking: true }));
+      setSpeechText('Tarayıcınız ses tanımayı desteklemiyor; cümleyi yüksek sesle okuyup örnek yanıtla karşılaştırabilirsiniz.');
       return;
     }
-
-    try {
-      const recognition = new (SpeechRec as new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void;
-        onerror: () => void;
-        onend: () => void;
-        start: () => void;
-      })();
-      recognition.lang = 'en-US';
-      recognition.interimResults = false;
-      setListeningMic(true);
-      setMicTranscript('');
-      recognition.onresult = (e) => {
-        const text = e.results[0][0].transcript;
-        setMicTranscript(`Algılanan ifade: "${text}"`);
-        setSpokenChecked(true);
-        setStageResults((r) => ({ ...r, speaking: true }));
-      };
-      recognition.onerror = () => {
-        setMicTranscript('Mikrofon erişilemedi. Sesli tekrar yapıp devam edebilirsin.');
-        setListeningMic(false);
-      };
-      recognition.onend = () => {
-        setListeningMic(false);
-      };
-      recognition.start();
-    } catch {
-      setListeningMic(false);
-    }
-  };
-
-  const computeTotalScore = () => {
-    const flags = {
-      visualDone: stageResults.visual || seenCards.size >= Math.min(3, unit.vocab.length),
-      listeningDone: stageResults.listening || listenDoneCount >= 1,
-      readingDone: stageResults.reading || matchedWords.size >= 3,
-      writingDone: stageResults.writing || Boolean(orderChecked || blankChecked),
-      speakingDone: stageResults.speaking || selectedReply !== null,
+    const rec = new SpeechRec() as {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+      onend: () => void;
+      onerror: () => void;
+      start: () => void;
     };
-    const count = Object.values(flags).filter(Boolean).length;
-    const basePct = Math.round((count / 5) * 80);
-    const bonus = Math.min(20, Math.round((listenScore / 3) * 20));
-    return { flags, score: Math.min(100, Math.max(20, basePct + bonus)) };
+    rec.lang = 'en-GB';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    setRecording(true);
+    setSpeechText('Dinleniyor...');
+    rec.onresult = (e) => {
+      const result = e.results?.[0]?.[0]?.transcript || '';
+      setSpeechText(result || 'Ses algılanamadı.');
+    };
+    rec.onerror = () => {
+      setSpeechText('Mikrofon izni alınamadı veya ses algılanamadı.');
+      setRecording(false);
+    };
+    rec.onend = () => setRecording(false);
+    rec.start();
   };
 
-  const handleFinishLesson = async () => {
-    setSaving(true);
-    const { flags, score } = computeTotalScore();
-    try {
-      await saveUnitProgress(unit.unitKey, unit.grade, unit.themeNumber, flags, score);
-    } catch {
-      // Logged in AuthContext
+  const handleCheckQuiz = async () => {
+    const questions = expanded.checkpointQuiz;
+    let correct = 0;
+    questions.forEach((q, idx) => {
+      if (quizAnswers[idx] === q.answer) correct++;
+    });
+    const pct = questions.length > 0 ? Math.round((correct / questions.length) * 100) : 100;
+    setQuizScore(pct);
+    setQuizSubmitted(true);
+    if (pct >= 60) {
+      playWin();
+      await markStepDone('checkpoint', pct);
+    } else {
+      playWrong();
     }
-    setSaving(false);
-    setFinished(true);
   };
 
-  const activeCard = unit.vocab[cardIdx];
-
-  if (finished) {
-    const { score } = computeTotalScore();
-    return (
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16">
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-10 text-center">
-          <div className="mx-auto w-14 h-14 rounded-full bg-[#ECFDF5] text-[#047857] flex items-center justify-center">
-            <CheckCircle2 className="w-8 h-8" />
-          </div>
-          <p className="mt-5 text-xs font-mono text-slate-500">
-            {unit.grade}. Sınıf · Theme {unit.themeNumber}
-          </p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-slate-900">
-            Üniteyi Tamamladın
-          </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            {unit.themeTitleEn} ilerlemen hesabına kaydedildi.
-          </p>
-
-          <div className="mt-8 grid grid-cols-2 gap-4 max-w-sm mx-auto border-t border-b border-slate-100 py-5">
-            <div>
-              <p className="font-mono text-3xl font-bold text-[#0B5D6B] tabular-nums">
-                %{score}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">Ders Başarısı</p>
-            </div>
-            <div>
-              <p className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
-                +50 XP
-              </p>
-              <p className="mt-1 text-xs text-slate-500">Kazanılan Puan</p>
-            </div>
-          </div>
-
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              onClick={onExit}
-              className="px-6 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] transition-colors cursor-pointer"
-            >
-              Ünite Listesine Dön
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFinished(false);
-                setStage(0);
-              }}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Tekrar Çöz
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const currentTabIdx = TABS.findIndex((t) => t.id === activeTab);
+  const goNextTab = () => {
+    if (currentTabIdx < TABS.length - 1) {
+      setActiveTab(TABS[currentTabIdx + 1].id);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
-      {/* Top lesson navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <button
-          type="button"
-          onClick={onExit}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+    <div
+      className={`min-h-screen transition-colors ${
+        isPrimary ? 'theme-primary bg-[#fffbf2]' : 'bg-slate-50'
+      }`}
+    >
+      <div className="page-container py-6">
+        {/* Header Bar */}
+        <div
+          className={`mb-6 flex flex-col gap-4 border bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between ${
+            isPrimary ? 'rounded-[2rem] border-amber-200' : 'rounded-2xl border-slate-200'
+          }`}
         >
-          <ArrowLeft className="w-4 h-4" />
-          Ünitelere Dön
-        </button>
-        <p className="text-xs font-mono text-slate-500 tabular-nums">
-          {unit.grade}. Sınıf · Theme {unit.themeNumber} · {unit.cefr}
-        </p>
-      </div>
-
-      <h1 className="mt-3 font-display text-2xl sm:text-3xl font-bold text-slate-900">
-        {unit.themeTitleEn}
-      </h1>
-
-      {/* 5-Stage Segmented Bar */}
-      <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-2">
-        {STAGE_META.map((s) => {
-          const Icon = s.icon;
-          const active = stage === s.id;
-          return (
+          <div className="flex items-start gap-3">
             <button
-              key={s.id}
-              type="button"
-              onClick={() => setStage(s.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[#0B5D6B] text-white'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300'
+              onClick={() => {
+                stopSpeaking();
+                onExit();
+              }}
+              className={`mt-0.5 border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 ${
+                isPrimary ? 'rounded-2xl' : 'rounded-xl'
               }`}
+              aria-label="Geri"
             >
-              <Icon className="w-4 h-4" />
-              {s.id + 1}. {s.label}
+              <ArrowLeft className="h-4 w-4" />
             </button>
-          );
-        })}
-      </div>
-
-      {/* Main Interactive Stage */}
-      <div className="mt-6 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8">
-        {/* STAGE 0: VISUAL FLASHCARDS */}
-        {stage === 0 && (
-          <div>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="font-display text-xl font-bold text-slate-900">
-                  Görsel ve Sesli Kelime Kartları
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Kartın üzerine tıklayarak Türkçe anlamını ve örnek cümlesini gör.
-                </p>
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wide">
+                <span className={isPrimary ? 'text-amber-600' : 'text-indigo-600'}>
+                  {unit.grade}. Sınıf · Unit {unit.unitNumber} · {unit.cefr}
+                </span>
+                <span className="text-slate-300">/</span>
+                <span className="text-slate-500">Maarif Model Uyumlu</span>
               </div>
-              <span className="text-xs font-mono text-slate-500 tabular-nums">
-                {cardIdx + 1} / {unit.vocab.length}
-              </span>
+              <h1 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
+                {unit.titleEn}
+              </h1>
+              <p className="text-xs text-slate-500">{unit.subTheme}</p>
             </div>
+          </div>
 
-            <div className="mt-6 perspective-1000">
-              <div
-                onClick={() => setFlipped((f) => !f)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setFlipped((f) => !f);
+          <div className="flex items-center gap-3 text-sm">
+            <span className="font-semibold text-slate-700 tabular-nums">
+              {completedTabs.length} / {TABS.length} adım tamamlandı
+            </span>
+          </div>
+        </div>
+
+        {/* Stepper Tabs */}
+        <div className="mb-6 flex gap-2 overflow-x-auto pb-2">
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            const done = completedTabs.includes(tab.id);
+            return (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  stopSpeaking();
+                  setActiveTab(tab.id);
+                }}
+                className={`inline-flex shrink-0 items-center gap-2 border px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition ${
+                  isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                } ${
+                  active
+                    ? isPrimary
+                      ? 'border-amber-500 bg-amber-500 text-white shadow-sm'
+                      : 'border-slate-900 bg-slate-900 text-white shadow-sm'
+                    : done
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {done ? <CheckCircle2 className="h-4 w-4" /> : tab.icon}
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Tab Body */}
+        <div
+          className={`border bg-white p-5 shadow-sm sm:p-8 ${
+            isPrimary ? 'rounded-[2rem] border-amber-200' : 'rounded-3xl border-slate-200'
+          }`}
+        >
+          {/* 1. VOCAB LAB */}
+          {activeTab === 'vocab' && (
+            <div className="space-y-6">
+              <UnitVocabLab
+                unitKey={unit.unitKey}
+                topic={unit.titleEn}
+                lang="en"
+                level={unit.cefr}
+                stage={schoolStage}
+                seedWords={unit.vocab.map((v) => ({
+                  word: v.en,
+                  tr: v.tr,
+                  pos: v.pos,
+                  example: v.example,
+                }))}
+                theme={isPrimary ? 'primary' : 'default'}
+                onXpEarned={(amount) => {
+                  if (user) {
+                    void awardXp({ amount, stage: schoolStage, lang: 'en', vocabDelta: 1 });
                   }
                 }}
-                className="cursor-pointer"
-              >
-                <div className={`flip-card-inner min-h-[260px] ${flipped ? 'is-flipped' : ''}`}>
-                  <div className="flip-card-face min-h-[260px] rounded-xl border border-slate-200 bg-[#F4F7F9] p-8 flex flex-col items-center justify-center text-center hover:border-[#0B5D6B] transition-colors">
-                    <p className="text-xs font-mono text-[#0B5D6B]">{activeCard.category}</p>
-                    <p className="mt-3 font-display text-4xl sm:text-5xl font-bold text-slate-900">
-                      {activeCard.word}
-                    </p>
-                    <p className="mt-2 font-mono text-sm text-slate-500">
-                      /{activeCard.phonetic}/
-                    </p>
-                    <p className="mt-6 text-xs text-slate-500">
-                      Türkçe anlamını görmek için karta tıkla
-                    </p>
-                  </div>
+              />
+              <div className="flex justify-end border-t border-slate-100 pt-5">
+                <button
+                  onClick={async () => {
+                    await markStepDone('vocab', 100);
+                    goNextTab();
+                  }}
+                  className={`inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-white transition ${
+                    isPrimary
+                      ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                      : 'rounded-xl bg-indigo-600 hover:bg-indigo-700'
+                  }`}
+                >
+                  Kelime Adımını Tamamla & Dil Bilgisine Geç
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
 
-                  <div className="flip-card-face flip-card-back min-h-[260px] rounded-xl border border-[#0B5D6B] bg-[#E5F2F5] p-8 flex flex-col items-center justify-center text-center">
-                    <p className="text-xs font-mono text-[#047857]">Türkçe Anlamı</p>
-                    <p className="mt-2 font-display text-3xl sm:text-4xl font-bold text-slate-900">
-                      {activeCard.tr}
-                    </p>
-                    <p className="mt-4 text-base font-medium text-slate-800">
-                      “{activeCard.exampleEn}”
-                    </p>
-                    <p className="mt-1 text-sm text-slate-600">{activeCard.exampleTr}</p>
-                  </div>
+          {/* 2. GRAMMAR */}
+          {activeTab === 'grammar' && (
+            <div className="space-y-6">
+              <div>
+                <span className={`text-xs font-bold uppercase tracking-wide ${isPrimary ? 'text-amber-600' : 'text-indigo-600'}`}>
+                  Kapsamlı Dil Bilgisi Rehberi
+                </span>
+                <h2 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                  {expanded.grammarGuide.title}
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  {expanded.grammarGuide.summary}
+                </p>
+              </div>
+
+              {/* Formulas */}
+              {unit.grammarFormulas.length > 0 && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {unit.grammarFormulas.map((f, i) => (
+                    <div
+                      key={i}
+                      className={`border border-slate-200 bg-slate-50 p-4 font-mono text-sm font-semibold text-slate-800 ${
+                        isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                      }`}
+                    >
+                      {f}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Rules */}
+              <div className="space-y-2">
+                <h3 className="font-display text-base font-bold text-slate-900">Temel Kurallar</h3>
+                <ul className="space-y-2 text-sm text-slate-700">
+                  {expanded.grammarGuide.rules.map((r, idx) => (
+                    <li
+                      key={idx}
+                      className={`flex items-start gap-2.5 border border-slate-100 bg-slate-50/70 p-3 ${
+                        isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                      }`}
+                    >
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                      <span>{r}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Structure Table */}
+              <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-xs font-bold uppercase text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3">Biçim</th>
+                      <th className="px-4 py-3">Yapı</th>
+                      <th className="px-4 py-3">Örnek</th>
+                      <th className="px-4 py-3">Türkçe</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {expanded.grammarGuide.table.map((row, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50/60">
+                        <td className="px-4 py-3 font-semibold text-slate-900">{row.form}</td>
+                        <td className="px-4 py-3 font-mono text-xs text-slate-700">{row.structure}</td>
+                        <td className="px-4 py-3 text-slate-800">
+                          <button
+                            onClick={() => speakText(row.example, 'en-GB')}
+                            className="inline-flex items-center gap-1.5 text-left hover:text-indigo-700"
+                          >
+                            <Volume2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            {row.example}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">{row.tr}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Common Mistakes */}
+              <div className="space-y-3">
+                <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+                  <AlertTriangle className="h-4 w-4 text-amber-500" />
+                  Sık Yapılan Hatalar
+                </h3>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {expanded.grammarGuide.commonMistakes.map((m, i) => (
+                    <div
+                      key={i}
+                      className={`border border-amber-200/80 bg-amber-50/40 p-4 text-sm ${
+                        isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                      }`}
+                    >
+                      <p className="text-rose-700 line-through">✗ {m.wrong}</p>
+                      <p className="mt-1 font-semibold text-emerald-700">✓ {m.right}</p>
+                      <p className="mt-1.5 text-xs text-slate-600">{m.note}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
-            </div>
 
-            {/* Audio controls */}
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => speakEnglish(activeCard.word, 0.95)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#E8F3F5] text-[#0B5D6B] text-sm font-semibold hover:bg-[#d7eaee] cursor-pointer"
-                >
-                  <Volume2 className="w-4 h-4" />
-                  Dinle
-                </button>
-                <button
-                  type="button"
-                  onClick={() => speakEnglish(activeCard.word, 0.65)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 cursor-pointer"
-                >
-                  Yavaş Dinle
-                </button>
-                <button
-                  type="button"
-                  onClick={() => speakEnglish(activeCard.exampleEn, 0.9)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 cursor-pointer"
-                >
-                  Örnek Cümleyi Dinle
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={cardIdx === 0}
-                  onClick={() => handleCardMove(cardIdx - 1)}
-                  className="px-3.5 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 disabled:opacity-40 cursor-pointer"
-                >
-                  Önceki
-                </button>
-                {cardIdx < unit.vocab.length - 1 ? (
+              {/* Extra Examples */}
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {expanded.grammarGuide.extraExamples.map((ex, i) => (
                   <button
-                    type="button"
-                    onClick={() => handleCardMove(cardIdx + 1)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                    key={i}
+                    onClick={() => speakText(ex.text, 'en-GB')}
+                    className={`border border-slate-200 p-3.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40 ${
+                      isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                    }`}
                   >
-                    Sonraki Kart
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStageResults((r) => ({ ...r, visual: true }));
-                      setStage(1);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
-                  >
-                    Dinleme Aşamasına Geç
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Bite-sized Grammar Spotlight */}
-            <div className="mt-8 pt-6 border-t border-slate-200">
-              <p className="text-xs font-mono text-[#0B5D6B]">Kısa Dil Yapısı Notu</p>
-              <h3 className="mt-1 font-display text-lg font-bold text-slate-900">
-                {unit.grammarTitleTr}
-              </h3>
-              <p className="mt-2 font-mono text-sm text-slate-900 bg-[#F6F8F9] rounded-lg px-4 py-3 border border-slate-200">
-                {unit.grammarFormula}
-              </p>
-              <p className="mt-2 text-sm text-slate-600">{unit.grammarNoteTr}</p>
-            </div>
-          </div>
-        )}
-
-        {/* STAGE 1: LISTENING QUIZ */}
-        {stage === 1 && (
-          <div>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="font-display text-xl font-bold text-slate-900">
-                  Dinle ve Doğru Anlamı Seç
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Önce sesi dinle, ardından duyduğun İngilizce ifadenin Türkçe karşılığını işaretle.
-                </p>
-              </div>
-              <span className="text-xs font-mono text-slate-500 tabular-nums">
-                Soru {Math.min(listenDoneCount + 1, 3)} / 3
-              </span>
-            </div>
-
-            <div className="mt-6 flex flex-wrap items-center gap-3 p-6 rounded-xl bg-[#F6F8F9] border border-slate-200">
-              <button
-                type="button"
-                onClick={() => speakEnglish(currentListenItem.word, 0.9)}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
-              >
-                <Volume2 className="w-5 h-5" />
-                Sesi Dinle
-              </button>
-              <button
-                type="button"
-                onClick={() => speakEnglish(currentListenItem.word, 0.6)}
-                className="inline-flex items-center gap-2 px-4 py-3 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
-              >
-                Yavaş Dinle
-              </button>
-              <button
-                type="button"
-                onClick={() => speakEnglish(currentListenItem.exampleEn, 0.85)}
-                className="text-sm font-medium text-[#0B5D6B] hover:underline ml-1 cursor-pointer"
-              >
-                Cümle içinde dinle
-              </button>
-            </div>
-
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {listenOptions.map((opt) => {
-                const chosen = listenChoice === opt;
-                const isCorrect = opt === currentListenItem.tr;
-                let cls =
-                  'border-slate-200 bg-white text-slate-800 hover:border-[#0B5D6B]';
-                if (listenChoice !== null) {
-                  if (isCorrect) cls = 'border-[#047857] bg-[#ECFDF5] text-[#047857]';
-                  else if (chosen) cls = 'border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]';
-                  else cls = 'border-slate-200 bg-slate-50 text-slate-400';
-                }
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={listenChoice !== null}
-                    onClick={() => handleListenAnswer(opt)}
-                    className={`p-4 rounded-xl border text-left text-sm font-semibold transition-colors flex items-center justify-between gap-3 cursor-pointer ${cls}`}
-                  >
-                    <span>{opt}</span>
-                    {listenChoice !== null && isCorrect && (
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    )}
-                    {listenChoice !== null && chosen && !isCorrect && (
-                      <XCircle className="w-4 h-4 shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {listenChoice !== null && (
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-4 pt-5 border-t border-slate-100">
-                <p className="text-sm text-slate-700">
-                  <strong>{currentListenItem.word}</strong> — {currentListenItem.tr} (
-                  {currentListenItem.exampleEn})
-                </p>
-                <button
-                  type="button"
-                  onClick={handleNextListen}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
-                >
-                  {listenDoneCount >= 2 ? 'Okuma Eşleştirmeye Geç' : 'Sonraki Ses'}
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* STAGE 2: READING & MATCHING */}
-        {stage === 2 && (
-          <div>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="font-display text-xl font-bold text-slate-900">
-                  Kelime ve Anlam Eşleştirme
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Önce soldan bir İngilizce kelimeye, sonra sağdan Türkçe anlamına tıkla.
-                </p>
-              </div>
-              <span className="text-xs font-mono text-slate-500 tabular-nums">
-                {matchedWords.size} / {unit.vocab.length} eşleşti
-              </span>
-            </div>
-
-            {matchError && (
-              <p className="mt-4 text-sm font-medium text-[#B91C1C] bg-[#FEF2F2] px-4 py-2.5 rounded-lg">
-                {matchError}
-              </p>
-            )}
-
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div className="space-y-2.5">
-                <p className="text-xs font-mono text-slate-500">İngilizce</p>
-                {unit.vocab.map((item) => {
-                  const matched = matchedWords.has(item.word);
-                  const selected = selectedLeft === item.word;
-                  return (
-                    <button
-                      key={item.word}
-                      type="button"
-                      disabled={matched}
-                      onClick={() => {
-                        setSelectedLeft(item.word);
-                        setMatchError(null);
-                        speakEnglish(item.word, 0.95);
-                      }}
-                      className={`w-full px-4 py-3 rounded-lg border text-left text-sm font-semibold transition-colors flex items-center justify-between cursor-pointer ${
-                        matched
-                          ? 'bg-[#ECFDF5] border-[#047857]/40 text-[#047857]'
-                          : selected
-                          ? 'bg-[#E8F3F5] border-[#0B5D6B] text-[#0B5D6B]'
-                          : 'bg-white border-slate-200 text-slate-800 hover:border-slate-400'
-                      }`}
-                    >
-                      <span>{item.word}</span>
-                      {matched && <CheckCircle2 className="w-4 h-4" />}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="space-y-2.5">
-                <p className="text-xs font-mono text-slate-500">Türkçe</p>
-                {shuffledTurkish.map((item) => {
-                  const matched = matchedWords.has(item.word);
-                  return (
-                    <button
-                      key={item.tr}
-                      type="button"
-                      disabled={matched}
-                      onClick={() => handleMatchRight(item.tr)}
-                      className={`w-full px-4 py-3 rounded-lg border text-left text-sm font-semibold transition-colors flex items-center justify-between cursor-pointer ${
-                        matched
-                          ? 'bg-[#ECFDF5] border-[#047857]/40 text-[#047857]'
-                          : 'bg-white border-slate-200 text-slate-800 hover:border-[#0B5D6B]'
-                      }`}
-                    >
-                      <span>{item.tr}</span>
-                      {matched && <CheckCircle2 className="w-4 h-4" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mt-8 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setStage(3)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
-              >
-                Yazma Aşamasına Geç
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* STAGE 3: WRITING & SENTENCE BUILDER */}
-        {stage === 3 && (
-          <div className="space-y-8">
-            <div>
-              <h2 className="font-display text-xl font-bold text-slate-900">
-                Cümle Kurma ve Yazma
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                {unit.writingTask.promptTr}
-              </p>
-
-              {/* Built sentence area */}
-              <div className="mt-4 min-h-[60px] p-3 rounded-xl border border-slate-300 bg-[#F6F8F9] flex flex-wrap gap-2 items-center">
-                {builtTokens.length === 0 ? (
-                  <span className="text-sm text-slate-400 px-1">
-                    Aşağıdaki kelimelere sırayla tıkla…
-                  </span>
-                ) : (
-                  builtTokens.map((tok, idx) => (
-                    <button
-                      key={`${tok}_${idx}`}
-                      type="button"
-                      onClick={() => handleRemoveBuiltToken(tok, idx)}
-                      className="px-3 py-1.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold cursor-pointer"
-                    >
-                      {tok}
-                    </button>
-                  ))
-                )}
-              </div>
-
-              {/* Token bank */}
-              <div className="mt-3 flex flex-wrap gap-2 items-center">
-                {availableTokens.map((tok, idx) => (
-                  <button
-                    key={`${tok}_${idx}`}
-                    type="button"
-                    onClick={() => handlePickToken(tok, idx)}
-                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-sm font-medium hover:border-[#0B5D6B] cursor-pointer"
-                  >
-                    {tok}
+                    <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                      <Volume2 className="h-4 w-4 shrink-0 text-indigo-500" />
+                      {ex.text}
+                    </p>
+                    <p className="mt-1 pl-6 text-xs text-slate-500">{ex.tr}</p>
                   </button>
                 ))}
+              </div>
+
+              <div className="flex justify-end border-t border-slate-100 pt-5">
                 <button
-                  type="button"
-                  onClick={handleResetOrder}
-                  className="text-xs font-medium text-slate-500 hover:text-slate-900 ml-2 cursor-pointer"
+                  onClick={async () => {
+                    await markStepDone('grammar', 100);
+                    goNextTab();
+                  }}
+                  className={`inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-white transition ${
+                    isPrimary
+                      ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                      : 'rounded-xl bg-indigo-600 hover:bg-indigo-700'
+                  }`}
                 >
-                  Sıfırla
+                  Dil Bilgisini Tamamla & Okumaya Geç
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 3. READING */}
+          {activeTab === 'reading' && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className={`text-xs font-bold uppercase tracking-wide ${isPrimary ? 'text-amber-600' : 'text-indigo-600'}`}>
+                    Reading Comprehension
+                  </span>
+                  <h2 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                    {expanded.readingTitle}
+                  </h2>
+                </div>
+                <button
+                  onClick={() => speakText(expanded.readingParagraphs.join(' '), 'en-GB', 0.92)}
+                  className={`inline-flex items-center gap-2 border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 ${
+                    isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                  }`}
+                >
+                  <Volume2 className="h-4 w-4" />
+                  Metni Sesli Dinle
                 </button>
               </div>
 
-              {orderChecked !== null && (
-                <p
-                  className={`mt-3 text-sm font-medium ${
-                    orderChecked ? 'text-[#047857]' : 'text-[#B91C1C]'
-                  }`}
-                >
-                  {orderChecked
-                    ? '✓ Doğru cümle sırası!'
-                    : `Doğru sıra: "${unit.writingTask.sentence}"`}
-                </p>
-              )}
-            </div>
-
-            {/* Fill in the blank */}
-            <div className="pt-6 border-t border-slate-200">
-              <label
-                htmlFor="lesson-fill-blank"
-                className="block font-display text-lg font-bold text-slate-900"
+              <div
+                className={`space-y-4 border border-slate-200 bg-slate-50/60 p-6 text-base leading-relaxed text-slate-800 ${
+                  isPrimary ? 'rounded-3xl' : 'rounded-2xl'
+                }`}
               >
-                Eksik Kelimeyi Yaz
-              </label>
-              <p className="mt-2 text-base font-medium text-slate-800">
-                {unit.writingTask.fillBlankSentence}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">İpucu: {unit.writingTask.hintTr}</p>
-              <input
-                id="lesson-fill-blank"
-                type="text"
-                value={blankInput}
-                onChange={(e) => {
-                  setBlankInput(e.target.value);
-                  setBlankChecked(null);
-                }}
-                placeholder="Eksik kelimeyi buraya yaz..."
-                className="mt-3 w-full max-w-sm px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:border-[#0B5D6B] outline-none"
-              />
-              {blankChecked !== null && (
-                <p
-                  className={`mt-2 text-sm font-medium ${
-                    blankChecked ? 'text-[#047857]' : 'text-[#B91C1C]'
-                  }`}
-                >
-                  {blankChecked
-                    ? '✓ Harika! Doğru yazdın.'
-                    : `Beklenen kelime: "${unit.writingTask.missingWord}"`}
-                </p>
-              )}
-            </div>
+                {expanded.readingParagraphs.map((p, i) => (
+                  <p key={i}>{p}</p>
+                ))}
+              </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={handleCheckWriting}
-                className="px-5 py-2.5 rounded-lg bg-[#E8F3F5] text-[#0B5D6B] text-sm font-semibold hover:bg-[#d7eaee] cursor-pointer"
-              >
-                Cevaplarımı Kontrol Et
-              </button>
-              <button
-                type="button"
-                onClick={() => setStage(4)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
-              >
-                Konuşma & Diyaloğa Geç
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* STAGE 4: DIALOGUE & SPEAKING */}
-        {stage === 4 && (
-          <div className="space-y-8">
-            <div>
-              <h2 className="font-display text-xl font-bold text-slate-900">
-                Günlük Yaşam Diyaloğu
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Konuşmaları tek tek dinle ve doğal telaffuzu takip et.
-              </p>
-
-              <div className="mt-5 space-y-3">
-                {unit.dialogue.map((turn, idx) => (
+              <div className="space-y-4">
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  Okuduğunu Anlama Soruları
+                </h3>
+                {expanded.readingQuestions.map((q, idx) => (
                   <div
                     key={idx}
-                    className={`p-4 rounded-xl border flex items-start justify-between gap-4 ${
-                      turn.speaker === 'A'
-                        ? 'bg-[#F6F8F9] border-slate-200'
-                        : 'bg-white border-slate-200'
+                    className={`border border-slate-200 p-4 ${isPrimary ? 'rounded-2xl' : 'rounded-xl'}`}
+                  >
+                    <p className="font-semibold text-slate-900">
+                      {idx + 1}. {q.q}
+                    </p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {q.options.map((opt, optIdx) => {
+                        const selected = readingAnswers[idx] === optIdx;
+                        const isRight = optIdx === q.answer;
+                        let cls = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+                        if (readingChecked) {
+                          if (isRight) cls = 'border-emerald-500 bg-emerald-50 text-emerald-900';
+                          else if (selected) cls = 'border-rose-400 bg-rose-50 text-rose-900';
+                        } else if (selected) {
+                          cls = isPrimary
+                            ? 'border-amber-500 bg-amber-50 text-amber-900'
+                            : 'border-indigo-600 bg-indigo-50 text-indigo-900';
+                        }
+                        return (
+                          <button
+                            key={optIdx}
+                            onClick={() => {
+                              if (readingChecked) return;
+                              setReadingAnswers((prev) => ({ ...prev, [idx]: optIdx }));
+                            }}
+                            className={`border px-3.5 py-2.5 text-left text-sm font-medium transition ${
+                              isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                            } ${cls}`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {readingChecked && (
+                      <p className="mt-2.5 text-xs text-slate-600">
+                        {readingAnswers[idx] === q.answer ? '✓ Doğru: ' : 'Açıklama: '}
+                        {q.explanation}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+                <button
+                  onClick={() => {
+                    setReadingChecked(true);
+                    let score = 0;
+                    expanded.readingQuestions.forEach((q, i) => {
+                      if (readingAnswers[i] === q.answer) score++;
+                    });
+                    if (score === expanded.readingQuestions.length) playCorrect();
+                  }}
+                  className={`border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50 ${
+                    isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                  }`}
+                >
+                  Cevapları Kontrol Et
+                </button>
+                <button
+                  onClick={async () => {
+                    await markStepDone('reading', 100);
+                    goNextTab();
+                  }}
+                  className={`inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-white transition ${
+                    isPrimary
+                      ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                      : 'rounded-xl bg-indigo-600 hover:bg-indigo-700'
+                  }`}
+                >
+                  Okumayı Tamamla & Dinlemeye Geç
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 4. LISTENING */}
+          {activeTab === 'listening' && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className={`text-xs font-bold uppercase tracking-wide ${isPrimary ? 'text-amber-600' : 'text-indigo-600'}`}>
+                    Listening Comprehension
+                  </span>
+                  <h2 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                    {expanded.listeningTitle}
+                  </h2>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={handleSpeakDialogue}
+                    className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white ${
+                      isPrimary
+                        ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                        : 'rounded-xl bg-indigo-600 hover:bg-indigo-700'
+                    }`}
+                  >
+                    <Headphones className="h-4 w-4" />
+                    Normal Hızda Dinle
+                  </button>
+                  <button
+                    onClick={handleSpeakDialogueSlow}
+                    className={`inline-flex items-center gap-2 border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 ${
+                      isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                    }`}
+                  >
+                    Yavaş Dinle (0.72x)
+                  </button>
+                  <button
+                    onClick={() => setShowTranscript((v) => !v)}
+                    className={`border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 ${
+                      isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                    }`}
+                  >
+                    {showTranscript ? 'Metni Gizle' : 'Metni Göster'}
+                  </button>
+                </div>
+              </div>
+
+              {showTranscript && (
+                <div className="space-y-2.5">
+                  {expanded.listeningDialogue.map((line, i) => (
+                    <button
+                      key={i}
+                      onClick={() => speakText(line.line, 'en-GB')}
+                      className={`flex w-full items-start gap-3 border border-slate-200 bg-slate-50/60 p-4 text-left transition hover:border-indigo-300 hover:bg-indigo-50/30 ${
+                        isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                      }`}
+                    >
+                      <span className="shrink-0 font-display text-xs font-bold uppercase text-indigo-700">
+                        {line.speaker}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-slate-900">{line.line}</p>
+                        {line.tr && <p className="mt-1 text-xs text-slate-500">{line.tr}</p>}
+                      </div>
+                      <Volume2 className="h-4 w-4 shrink-0 text-slate-400" />
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="space-y-4">
+                <h3 className="font-display text-lg font-bold text-slate-900">Dinleme Soruları</h3>
+                {expanded.listeningQuestions.map((q, idx) => (
+                  <div
+                    key={idx}
+                    className={`border border-slate-200 p-4 ${isPrimary ? 'rounded-2xl' : 'rounded-xl'}`}
+                  >
+                    <p className="font-semibold text-slate-900">
+                      {idx + 1}. {q.q}
+                    </p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {q.options.map((opt, optIdx) => {
+                        const selected = listeningAnswers[idx] === optIdx;
+                        const isRight = optIdx === q.answer;
+                        let cls = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+                        if (listeningChecked) {
+                          if (isRight) cls = 'border-emerald-500 bg-emerald-50 text-emerald-900';
+                          else if (selected) cls = 'border-rose-400 bg-rose-50 text-rose-900';
+                        } else if (selected) {
+                          cls = isPrimary
+                            ? 'border-amber-500 bg-amber-50 text-amber-900'
+                            : 'border-indigo-600 bg-indigo-50 text-indigo-900';
+                        }
+                        return (
+                          <button
+                            key={optIdx}
+                            onClick={() => {
+                              if (listeningChecked) return;
+                              setListeningAnswers((prev) => ({ ...prev, [idx]: optIdx }));
+                            }}
+                            className={`border px-3.5 py-2.5 text-left text-sm font-medium transition ${
+                              isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                            } ${cls}`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {listeningChecked && (
+                      <p className="mt-2.5 text-xs text-slate-600">{q.explanation}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+                <button
+                  onClick={() => setListeningChecked(true)}
+                  className={`border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50 ${
+                    isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                  }`}
+                >
+                  Cevapları Kontrol Et
+                </button>
+                <button
+                  onClick={async () => {
+                    await markStepDone('listening', 100);
+                    goNextTab();
+                  }}
+                  className={`inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-white transition ${
+                    isPrimary
+                      ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                      : 'rounded-xl bg-indigo-600 hover:bg-indigo-700'
+                  }`}
+                >
+                  Dinlemeyi Tamamla & Konuşmaya Geç
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 5. SPEAKING */}
+          {activeTab === 'speaking' && (
+            <div className="space-y-6">
+              <div>
+                <span className={`text-xs font-bold uppercase tracking-wide ${isPrimary ? 'text-amber-600' : 'text-indigo-600'}`}>
+                  Speaking & Roleplay Studio
+                </span>
+                <h2 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                  Konuşma ve Rol Yapma Görevleri
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {expanded.speakingTasks.map((t, i) => (
+                  <button
+                    key={i}
+                    onClick={() => setActiveTaskIdx(i)}
+                    className={`border px-3.5 py-2 text-xs font-bold transition ${
+                      isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                    } ${
+                      activeTaskIdx === i
+                        ? isPrimary
+                          ? 'border-amber-500 bg-amber-500 text-white'
+                          : 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-200 bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    Görev {i + 1}: {t.title}
+                  </button>
+                ))}
+              </div>
+
+              {expanded.speakingTasks[activeTaskIdx] && (() => {
+                const task = expanded.speakingTasks[activeTaskIdx];
+                return (
+                  <div
+                    className={`space-y-5 border border-slate-200 bg-slate-50/50 p-6 ${
+                      isPrimary ? 'rounded-3xl' : 'rounded-2xl'
                     }`}
                   >
                     <div>
-                      <p className="text-xs font-mono text-[#0B5D6B] font-semibold">
-                        {turn.name}
-                      </p>
-                      <p className="mt-1 text-base font-medium text-slate-900">{turn.en}</p>
-                      <p className="mt-0.5 text-sm text-slate-500">{turn.tr}</p>
+                      <h3 className="font-display text-xl font-bold text-slate-900">
+                        {task.title}
+                      </h3>
+                      <p className="mt-1 text-sm text-slate-600">{task.scenario}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => speakEnglish(turn.en, 0.9)}
-                      className="p-2 rounded-lg text-[#0B5D6B] hover:bg-[#E8F3F5] shrink-0 cursor-pointer"
-                      aria-label={`${turn.name} cümlesini dinle`}
-                    >
-                      <Volume2 className="w-4 h-4" />
-                    </button>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="rounded-xl border border-slate-200 bg-white p-4">
+                        <span className="text-xs font-bold uppercase text-indigo-600">Rol A</span>
+                        <p className="mt-1 text-sm text-slate-700">{task.roleA}</p>
+                      </div>
+                      <div className="rounded-xl border border-slate-200 bg-white p-4">
+                        <span className="text-xs font-bold uppercase text-emerald-600">Rol B</span>
+                        <p className="mt-1 text-sm text-slate-700">{task.roleB}</p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-bold uppercase text-slate-500">Anahtar Kalıplar</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {task.keyPhrases.map((phrase, pi) => (
+                          <button
+                            key={pi}
+                            onClick={() => speakText(phrase, 'en-GB')}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-indigo-50"
+                          >
+                            <Volume2 className="h-3.5 w-3.5 text-indigo-500" />
+                            {phrase}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3.5 text-xs text-sky-900">
+                      <Sparkles className="mr-1.5 inline h-3.5 w-3.5" />
+                      <strong>İpucu:</strong> {task.tip}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={handleMicPractice}
+                        disabled={recording}
+                        className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white ${
+                          isPrimary
+                            ? 'rounded-2xl bg-sky-500 hover:bg-sky-600'
+                            : 'rounded-xl bg-slate-900 hover:bg-slate-800'
+                        }`}
+                      >
+                        <Mic className="h-4 w-4" />
+                        {recording ? 'Dinleniyor...' : 'Mikrofonla Prova Yap'}
+                      </button>
+                      <button
+                        onClick={() =>
+                          setShowModelSpeaking((p) => ({
+                            ...p,
+                            [activeTaskIdx]: !p[activeTaskIdx],
+                          }))
+                        }
+                        className={`border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 ${
+                          isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                        }`}
+                      >
+                        {showModelSpeaking[activeTaskIdx] ? 'Örnek Yanıtı Gizle' : 'Örnek Yanıtı Gör'}
+                      </button>
+                    </div>
+
+                    {speechText && (
+                      <div className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-700">
+                        <span className="font-semibold text-slate-500">Algılanan: </span>
+                        {speechText}
+                      </div>
+                    )}
+
+                    {showModelSpeaking[activeTaskIdx] && (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold uppercase text-emerald-800">
+                            Örnek Yanıt
+                          </span>
+                          <button
+                            onClick={() => speakText(task.modelAnswer, 'en-GB')}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:underline"
+                          >
+                            <Volume2 className="h-3.5 w-3.5" />
+                            Dinle
+                          </button>
+                        </div>
+                        <p className="mt-2 text-sm leading-relaxed text-emerald-950">
+                          {task.modelAnswer}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              <div className="flex justify-end border-t border-slate-100 pt-5">
+                <button
+                  onClick={async () => {
+                    await markStepDone('speaking', 100);
+                    goNextTab();
+                  }}
+                  className={`inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-white transition ${
+                    isPrimary
+                      ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                      : 'rounded-xl bg-indigo-600 hover:bg-indigo-700'
+                  }`}
+                >
+                  Konuşmayı Tamamla & Yazmaya Geç
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 6. WRITING */}
+          {activeTab === 'writing' && (
+            <div className="space-y-6">
+              <div>
+                <span className={`text-xs font-bold uppercase tracking-wide ${isPrimary ? 'text-amber-600' : 'text-indigo-600'}`}>
+                  Guided Writing Workshop
+                </span>
+                <h2 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                  {expanded.writingWorkshop.title}
+                </h2>
+                <p className="mt-2 text-sm text-slate-600">{expanded.writingWorkshop.prompt}</p>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                  <h3 className="text-xs font-bold uppercase text-slate-500">Yazım Planı</h3>
+                  <ul className="mt-2 space-y-1.5 text-sm text-slate-700">
+                    {expanded.writingWorkshop.outline.map((step, i) => (
+                      <li key={i}>
+                        {i + 1}. {step}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                  <h3 className="text-xs font-bold uppercase text-slate-500">Kullanabileceğin Bağlaçlar</h3>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {expanded.writingWorkshop.connectors.map((c, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setWritingDraft((prev) => `${prev}${prev ? ' ' : ''}${c} `)}
+                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-indigo-50"
+                      >
+                        + {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-600">
+                    Hedef: En az {expanded.writingWorkshop.minWords} kelime
+                  </span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      wordCount >= expanded.writingWorkshop.minWords
+                        ? 'text-emerald-700'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {wordCount} kelime
+                  </span>
+                </div>
+                <textarea
+                  value={writingDraft}
+                  onChange={(e) => {
+                    setWritingDraft(e.target.value);
+                    setWritingSaved(false);
+                  }}
+                  rows={7}
+                  placeholder="Write your paragraph here..."
+                  className={`w-full border border-slate-300 bg-white p-4 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 ${
+                    isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                  }`}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={() => setShowModelWriting((v) => !v)}
+                  className={`border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 ${
+                    isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                  }`}
+                >
+                  {showModelWriting ? 'Örnek Metni Gizle' : 'Örnek Metni İncele'}
+                </button>
+                <button
+                  onClick={async () => {
+                    setWritingSaved(true);
+                    await markStepDone('writing', 100);
+                  }}
+                  className={`border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 ${
+                    isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                  }`}
+                >
+                  Taslağı Kaydet & XP Kazan
+                </button>
+                {writingSaved && (
+                  <span className="text-xs font-semibold text-emerald-700">✓ Kaydedildi!</span>
+                )}
+              </div>
+
+              {showModelWriting && (
+                <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
+                  <p className="text-xs font-bold uppercase text-indigo-700">Örnek Yazı</p>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-800">
+                    {expanded.writingWorkshop.modelText}
+                  </p>
+                </div>
+              )}
+
+              <div className="flex justify-end border-t border-slate-100 pt-5">
+                <button
+                  onClick={async () => {
+                    await markStepDone('writing', 100);
+                    goNextTab();
+                  }}
+                  className={`inline-flex items-center gap-2 px-5 py-3 text-sm font-bold text-white transition ${
+                    isPrimary
+                      ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                      : 'rounded-xl bg-indigo-600 hover:bg-indigo-700'
+                  }`}
+                >
+                  Yazmayı Tamamla & Ünite Sınavına Geç
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 7. CHECKPOINT QUIZ */}
+          {activeTab === 'checkpoint' && (
+            <div className="space-y-6">
+              <div>
+                <span className={`text-xs font-bold uppercase tracking-wide ${isPrimary ? 'text-amber-600' : 'text-indigo-600'}`}>
+                  Mastery Checkpoint
+                </span>
+                <h2 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                  Ünite Sonu Değerlendirme Sınavı
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  %60 ve üzeri başarı sağlayarak bu üniteyi tamamla ve +50 XP kazan.
+                </p>
+              </div>
+
+              {quizSubmitted && (
+                <div
+                  className={`flex items-center justify-between gap-4 border p-5 ${
+                    isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                  } ${
+                    quizScore >= 60
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                      : 'border-amber-300 bg-amber-50 text-amber-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    {quizScore >= 60 ? (
+                      <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+                    ) : (
+                      <XCircle className="h-6 w-6 text-amber-600" />
+                    )}
+                    <div>
+                      <p className="font-display text-lg font-bold tabular-nums">
+                        Skorun: %{quizScore}
+                      </p>
+                      <p className="text-xs">
+                        {quizScore >= 60
+                          ? 'Harika! Ünite tamamlandı ve bir sonraki ünite ağacında ilerlemeye hazırsın.'
+                          : 'Birkaç soruyu tekrar gözden geçirip yeniden deneyebilirsin.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-4">
+                {expanded.checkpointQuiz.map((q, idx) => (
+                  <div
+                    key={idx}
+                    className={`border border-slate-200 p-5 ${isPrimary ? 'rounded-2xl' : 'rounded-xl'}`}
+                  >
+                    <p className="font-semibold text-slate-900">
+                      {idx + 1}. {q.q}
+                    </p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {q.options.map((opt, optIdx) => {
+                        const selected = quizAnswers[idx] === optIdx;
+                        const isRight = optIdx === q.answer;
+                        let cls = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+                        if (quizSubmitted) {
+                          if (isRight) cls = 'border-emerald-500 bg-emerald-50 text-emerald-900';
+                          else if (selected) cls = 'border-rose-400 bg-rose-50 text-rose-900';
+                        } else if (selected) {
+                          cls = isPrimary
+                            ? 'border-amber-500 bg-amber-50 text-amber-900'
+                            : 'border-indigo-600 bg-indigo-50 text-indigo-900';
+                        }
+                        return (
+                          <button
+                            key={optIdx}
+                            onClick={() => {
+                              if (quizSubmitted) return;
+                              setQuizAnswers((prev) => ({ ...prev, [idx]: optIdx }));
+                            }}
+                            className={`border px-4 py-3 text-left text-sm font-medium transition ${
+                              isPrimary ? 'rounded-2xl' : 'rounded-xl'
+                            } ${cls}`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {quizSubmitted && (
+                      <p className="mt-2.5 text-xs text-slate-600">{q.explanation}</p>
+                    )}
                   </div>
                 ))}
               </div>
-            </div>
 
-            {/* Situational Response */}
-            <div className="pt-6 border-t border-slate-200">
-              <h3 className="font-display text-lg font-bold text-slate-900">
-                Sen Olsan Ne Derdin?
-              </h3>
-              <p className="mt-1 text-sm text-slate-600">{unit.speakingPrompt.contextTr}</p>
-              <p className="mt-2 text-base font-semibold text-slate-900">
-                “{unit.speakingPrompt.questionEn}”
-              </p>
-
-              <div className="mt-4 space-y-2.5">
-                {unit.speakingPrompt.options.map((opt, idx) => {
-                  const chosen = selectedReply === idx;
-                  return (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+                {!quizSubmitted ? (
+                  <button
+                    onClick={handleCheckQuiz}
+                    className={`inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white transition ${
+                      isPrimary
+                        ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                        : 'rounded-xl bg-indigo-600 hover:bg-indigo-700'
+                    }`}
+                  >
+                    <ClipboardCheck className="h-4 w-4" />
+                    Sınavı Bitir & Değerlendir
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap gap-3">
                     <button
-                      key={idx}
-                      type="button"
                       onClick={() => {
-                        setSelectedReply(idx);
-                        speakEnglish(opt.text, 0.92);
+                        setQuizSubmitted(false);
+                        setQuizAnswers({});
                       }}
-                      className={`w-full text-left p-4 rounded-xl border text-sm font-medium transition-colors cursor-pointer ${
-                        chosen
-                          ? opt.correct
-                            ? 'bg-[#ECFDF5] border-[#047857] text-[#047857]'
-                            : 'bg-[#FEF2F2] border-[#B91C1C] text-[#B91C1C]'
-                          : 'bg-white border-slate-200 text-slate-800 hover:border-[#0B5D6B]'
+                      className={`border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 ${
+                        isPrimary ? 'rounded-2xl' : 'rounded-xl'
                       }`}
                     >
-                      <span className="font-semibold">{opt.text}</span>
-                      {chosen && <p className="mt-1 text-xs">{opt.feedbackTr}</p>}
+                      Tekrar Çöz
                     </button>
-                  );
-                })}
+                    <button
+                      onClick={onExit}
+                      className={`px-6 py-2.5 text-sm font-bold text-white ${
+                        isPrimary
+                          ? 'rounded-2xl bg-amber-500 hover:bg-amber-600'
+                          : 'rounded-xl bg-slate-900 hover:bg-slate-800'
+                      }`}
+                    >
+                      Ünite Ağacına Dön
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
-
-            {/* Speaking practice */}
-            <div className="pt-6 border-t border-slate-200">
-              <h3 className="font-display text-lg font-bold text-slate-900">
-                Sesli Tekrar Pratiği
-              </h3>
-              <p className="mt-1 text-base font-semibold text-slate-900">
-                “{unit.speakingPrompt.speakTargetEn}”
-              </p>
-              <p className="text-sm text-slate-500">{unit.speakingPrompt.speakTargetTr}</p>
-
-              <div className="mt-4 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => speakEnglish(unit.speakingPrompt.speakTargetEn, 0.85)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#E8F3F5] text-[#0B5D6B] text-sm font-semibold hover:bg-[#d7eaee] cursor-pointer"
-                >
-                  <Volume2 className="w-4 h-4" />
-                  Model Sesi Dinle
-                </button>
-                <button
-                  type="button"
-                  onClick={handleTryMic}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
-                >
-                  <Mic className="w-4 h-4" />
-                  {listeningMic ? 'Dinleniyor…' : 'Mikrofonla Dene'}
-                </button>
-                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer ml-1">
-                  <input
-                    type="checkbox"
-                    checked={spokenChecked}
-                    onChange={(e) => {
-                      setSpokenChecked(e.target.checked);
-                      setStageResults((r) => ({ ...r, speaking: e.target.checked }));
-                    }}
-                    className="w-4 h-4 accent-[#0B5D6B]"
-                  />
-                  Sesli okudum
-                </label>
-              </div>
-              {micTranscript && (
-                <p className="mt-3 text-xs text-slate-600 bg-[#F6F8F9] px-3 py-2 rounded-lg">
-                  {micTranscript}
-                </p>
-              )}
-            </div>
-
-            <div className="pt-6 border-t border-slate-200 flex justify-end">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleFinishLesson}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] disabled:opacity-60 cursor-pointer"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                {saving ? 'Kaydediliyor…' : 'Üniteyi Tamamla ve Kaydet'}
-              </button>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );
-}
+};

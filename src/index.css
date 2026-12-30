@@ -25,11 +25,12 @@
 }
 
 @layer base {
-  html {
+  html, body {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     background-color: var(--color-canvas);
     color: var(--color-ink);
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -43,6 +44,39 @@
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .page-container {
+    width: 100%;
+    margin-inline: auto;
+    padding-inline: 1rem;
+  }
+
+  @media (min-width: 640px) {
+    .page-container {
+      padding-inline: 1.5rem;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .page-container {
+      padding-inline: 2rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .page-container {
+      padding-inline: 2.5rem;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    /* 10% side margins on 1280–1800px (keeps 1360x768 exact), smoothly capped at 1440px content on Full HD/2K/4K/ultrawide */
+    .page-container {
+      padding-inline: max(10%, calc((100% - 1440px) / 2));
+    }
   }
 }
 
@@ -145,6 +179,34 @@
   position: absolute;
   inset: 0;
   transform: rotateY(180deg);
+}
+
+.theme-primary {
+  --color-canvas: #FFFBEB;
+  --color-surface-muted: #FEF3C7;
+  --color-accent: #D97706;
+  --color-accent-hover: #B45309;
+  --color-accent-soft: #FEF3C7;
+  --color-accent-bright: #0EA5E9;
+  background-color: #FFFBEB;
+}
+
+.theme-primary button,
+.theme-primary a.primary-btn {
+  border-radius: 1rem;
+}
+
+.theme-primary .card-lift {
+  border-radius: 1.5rem;
+}
+
+.theme-primary .card-lift:hover {
+  box-shadow: 0 14px 30px -10px rgba(245, 158, 11, 0.28), 0 4px 12px -4px rgba(14, 165, 233, 0.16);
+}
+
+.theme-primary *:focus-visible {
+  outline: 2px solid #F59E0B;
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,119 +1,345 @@
-import { LogOut, ArrowRight } from 'lucide-react';
-import type { GradeLevel } from '../types';
-import { ALL_GRADES, getUnitsByGrade } from '../data/curriculum';
+import React, { useMemo } from 'react';
+import {
+  Award,
+  BookOpen,
+  CheckCircle2,
+  Flame,
+  GraduationCap,
+  LogOut,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+  Users,
+  Zap,
+  ArrowRight,
+  Layers,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ALL_GRADES, GRADE_META, getUnitsByGrade } from '../data/curriculum';
+import type { AppView, GradeLevel } from '../types';
 
 interface ProfilePageProps {
   onSelectGrade: (grade: GradeLevel) => void;
   onSignedOut: () => void;
+  onNavigate: (view: AppView) => void;
 }
 
-export function ProfilePage({ onSelectGrade, onSignedOut }: ProfilePageProps) {
-  const { user, profile, progressMap, signOutUser, updateSelectedGrade, isAdmin } = useAuth();
+export const ProfilePage: React.FC<ProfilePageProps> = ({
+  onSelectGrade,
+  onSignedOut,
+  onNavigate,
+}) => {
+  const { user, profile, progressMap, nodeProgressMap, isAdmin, isTeacher, signOutUser } = useAuth();
+
+  const totalUnitsCompleted = useMemo(
+    () => Object.values(progressMap).filter((p) => p.completed).length,
+    [progressMap]
+  );
+
+  const completedNodesTotal = useMemo(() => {
+    const fromMap = Object.values(nodeProgressMap).filter((n) => n.completed).length;
+    return Math.max(fromMap, profile?.completedNodesCount ?? 0);
+  }, [nodeProgressMap, profile?.completedNodesCount]);
+
+  const gradeStats = useMemo(
+    () =>
+      ALL_GRADES.map((g) => {
+        const units = getUnitsByGrade(g);
+        const done = units.filter((u) => progressMap[u.unitKey]?.completed).length;
+        const pct = units.length > 0 ? Math.round((done / units.length) * 100) : 0;
+        return {
+          grade: g,
+          label: GRADE_META[g].label,
+          cefr: GRADE_META[g].cefr,
+          done,
+          total: units.length,
+          pct,
+        };
+      }),
+    [progressMap]
+  );
 
   if (!user || !profile) {
-    return null;
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <div className="rounded-3xl border border-slate-200 bg-white p-10 shadow-sm">
+          <GraduationCap className="mx-auto h-12 w-12 text-indigo-600" />
+          <h2 className="mt-4 font-display text-2xl font-bold text-slate-900">
+            Profilini Görüntülemek İçin Giriş Yap
+          </h2>
+          <p className="mt-2 text-sm text-slate-600">
+            XP puanların, tamamladığın beceri ağacı adımları, kelime ustalığın ve sınıf görevlerin hesabında saklanır.
+          </p>
+        </div>
+      </div>
+    );
   }
 
-  const handleLogout = async () => {
+  const roleLabel = isAdmin
+    ? 'Yönetici Hesabı'
+    : isTeacher
+      ? 'Öğretmen Hesabı'
+      : 'Öğrenci Hesabı';
+
+  const roleBadgeClass = isAdmin
+    ? 'bg-amber-50 text-amber-800 border-amber-200'
+    : isTeacher
+      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      : 'bg-indigo-50 text-indigo-800 border-indigo-200';
+
+  const stageBreakdown = [
+    { label: 'İlkokul (2–4. Sınıf)', value: profile.primaryXp ?? 0, bar: 'bg-amber-500' },
+    { label: 'Ortaokul (5–8. Sınıf)', value: profile.middleXp ?? 0, bar: 'bg-sky-500' },
+    { label: 'Lise (9–12. Sınıf)', value: profile.highXp ?? 0, bar: 'bg-indigo-600' },
+    { label: 'CEFR Kurları (A1–C2)', value: profile.cefrXp ?? 0, bar: 'bg-emerald-600' },
+  ];
+
+  const langBreakdown = [
+    { label: 'İngilizce XP', value: profile.englishXp ?? 0, bar: 'bg-blue-600' },
+    { label: 'Almanca XP', value: profile.germanXp ?? 0, bar: 'bg-rose-500' },
+  ];
+
+  const maxStageXp = Math.max(100, ...stageBreakdown.map((s) => s.value));
+  const maxLangXp = Math.max(100, ...langBreakdown.map((l) => l.value));
+
+  const handleSignOut = async () => {
     await signOutUser();
     onSignedOut();
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
-      <div className="flex flex-wrap items-start justify-between gap-4 pb-8 border-b border-slate-200">
-        <div>
-          <p className="text-xs font-mono text-[#0B5D6B]">
-            {isAdmin ? 'Yönetici Hesabı' : 'Öğrenci Hesabı'}
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-bold text-slate-900">
-            {profile.displayName}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">{user.email}</p>
+    <div className="page-container py-8">
+      {/* Header Card */}
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-5">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-slate-900 font-display text-2xl font-bold text-white shadow-sm">
+              {profile.displayName?.charAt(0).toUpperCase() || 'Ö'}
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
+                  {profile.displayName}
+                </h1>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold ${roleBadgeClass}`}
+                >
+                  {isAdmin ? (
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                  ) : isTeacher ? (
+                    <GraduationCap className="h-3.5 w-3.5" />
+                  ) : (
+                    <Award className="h-3.5 w-3.5" />
+                  )}
+                  {roleLabel}
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-slate-500">
+                {user.email}
+                {profile.subjectBranch ? ` · Branş: ${profile.subjectBranch}` : ''}
+                {!isTeacher ? ` · Aktif Sınıf: ${GRADE_META[profile.selectedGrade]?.label || `${profile.selectedGrade}. Sınıf`}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => onNavigate('leaderboard')}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+            >
+              <Trophy className="h-4 w-4 text-amber-500" />
+              Sıralamalar
+            </button>
+            <button
+              onClick={() => onNavigate('classes')}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+            >
+              <Users className="h-4 w-4" />
+              {isTeacher ? 'Sınıflarım' : 'Ödevlerim'}
+            </button>
+            <button
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+            >
+              <LogOut className="h-4 w-4" />
+              Çıkış Yap
+            </button>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          Çıkış Yap
-        </button>
+        {/* Summary KPIs */}
+        <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <Zap className="h-4 w-4 text-amber-500" />
+              Toplam XP
+            </div>
+            <p className="mt-2 font-display text-2xl font-bold tabular-nums text-slate-900">
+              {profile.xp ?? 0}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <Flame className="h-4 w-4 text-orange-500" />
+              Günlük Seri
+            </div>
+            <p className="mt-2 font-display text-2xl font-bold tabular-nums text-slate-900">
+              {profile.streakDays ?? 1} gün
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <Layers className="h-4 w-4 text-indigo-600" />
+              Tamamlanan Adım
+            </div>
+            <p className="mt-2 font-display text-2xl font-bold tabular-nums text-slate-900">
+              {completedNodesTotal}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <BookOpen className="h-4 w-4 text-emerald-600" />
+              Ustalaşılan Kelime
+            </div>
+            <p className="mt-2 font-display text-2xl font-bold tabular-nums text-slate-900">
+              {profile.vocabMasteredCount ?? 0}
+            </p>
+          </div>
+        </div>
       </div>
 
-      {/* Stats row */}
-      <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 bg-white border border-slate-200 rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-        <div className="p-6">
-          <p className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
-            {profile.completedCount}
-          </p>
-          <p className="mt-1 text-sm text-slate-600">Tamamlanan ünite</p>
-        </div>
-        <div className="p-6">
-          <p className="font-mono text-3xl font-bold text-[#0B5D6B] tabular-nums">
-            {profile.xp} XP
-          </p>
-          <p className="mt-1 text-sm text-slate-600">Toplam öğrenme puanı</p>
-        </div>
-        <div className="p-6">
-          <p className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
-            {profile.streakDays} gün
-          </p>
-          <p className="mt-1 text-sm text-slate-600">Çalışma serisi</p>
-        </div>
-      </div>
-
-      {/* Grade Progress Breakdown */}
-      <div className="mt-10">
-        <h2 className="font-display text-xl font-bold text-slate-900">
-          Sınıf Bazlı İlerleme
-        </h2>
-        <div className="mt-4 space-y-3">
-          {ALL_GRADES.map((grade) => {
-            const units = getUnitsByGrade(grade);
-            const done = units.filter((u) => progressMap[u.unitKey]?.completed).length;
-            const pct = units.length > 0 ? Math.round((done / units.length) * 100) : 0;
-            const isDefault = profile.selectedGrade === grade;
-            return (
-              <div
-                key={grade}
-                className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-semibold text-slate-900">
-                      {grade}. Sınıf {isDefault ? '· Aktif' : ''}
-                    </span>
-                    <span className="font-mono text-xs text-slate-600 tabular-nums">
-                      {done} / {units.length} tema (%{pct})
-                    </span>
+      {/* XP Breakdown & Language Split */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Kademe Bazlı XP Dağılımı
+            </h2>
+            <span className="text-xs font-medium text-slate-500 tabular-nums">
+              {totalUnitsCompleted} ünite bitti
+            </span>
+          </div>
+          <div className="mt-5 space-y-4">
+            {stageBreakdown.map((item) => {
+              const widthPct = Math.min(100, Math.round((item.value / maxStageXp) * 100));
+              return (
+                <div key={item.label}>
+                  <div className="mb-1.5 flex items-center justify-between text-sm">
+                    <span className="font-medium text-slate-700">{item.label}</span>
+                    <span className="font-semibold tabular-nums text-slate-900">{item.value} XP</span>
                   </div>
-                  <div className="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full bg-[#0B5D6B] transition-all duration-300"
-                      style={{ width: `${pct}%` }}
+                      className={`h-full rounded-full transition-all duration-500 ${item.bar}`}
+                      style={{ width: `${Math.max(item.value > 0 ? 6 : 0, widthPct)}%` }}
                     />
                   </div>
                 </div>
+              );
+            })}
+          </div>
+        </div>
 
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await updateSelectedGrade(grade);
-                    onSelectGrade(grade);
-                  }}
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B5D6B] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Ünitelere Git
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Dil Bazlı XP & Hızlı Erişim
+            </h2>
+            <Sparkles className="h-4 w-4 text-indigo-500" />
+          </div>
+
+          <div className="mt-5 space-y-4">
+            {langBreakdown.map((item) => {
+              const widthPct = Math.min(100, Math.round((item.value / maxLangXp) * 100));
+              return (
+                <div key={item.label}>
+                  <div className="mb-1.5 flex items-center justify-between text-sm">
+                    <span className="font-medium text-slate-700">{item.label}</span>
+                    <span className="font-semibold tabular-nums text-slate-900">{item.value} XP</span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${item.bar}`}
+                      style={{ width: `${Math.max(item.value > 0 ? 6 : 0, widthPct)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-6 grid grid-cols-2 gap-3 border-t border-slate-100 pt-5">
+            <button
+              onClick={() => onNavigate('english')}
+              className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm font-semibold text-slate-800 transition hover:border-indigo-300 hover:bg-indigo-50"
+            >
+              <span>İngilizce Kurlar</span>
+              <ArrowRight className="h-4 w-4 text-indigo-600" />
+            </button>
+            <button
+              onClick={() => onNavigate('german')}
+              className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm font-semibold text-slate-800 transition hover:border-rose-300 hover:bg-rose-50"
+            >
+              <span>Almanca Kurlar</span>
+              <ArrowRight className="h-4 w-4 text-rose-600" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Grade Progress Grid */}
+      <div className="mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Sınıf Bazlı Ünite İlerlemesi
+            </h2>
+            <p className="text-sm text-slate-500">
+              İstediğin sınıfı seçerek Maarif Model Uyumlu beceri ağacına devam edebilirsin.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+            <CheckCircle2 className="h-4 w-4" />
+            Bulut senkronizasyonu aktif
+          </span>
+        </div>
+
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {gradeStats.map((g) => (
+            <button
+              key={g.grade}
+              onClick={() => onSelectGrade(g.grade)}
+              className={`group rounded-2xl border p-4 text-left transition ${
+                profile.selectedGrade === g.grade
+                  ? 'border-indigo-500 bg-indigo-50/60 shadow-sm'
+                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-display text-base font-bold text-slate-900">
+                  {g.label}
+                </span>
+                <span className="text-xs font-semibold text-slate-500">{g.cefr}</span>
               </div>
-            );
-          })}
+              <div className="mt-2 flex items-center justify-between text-xs text-slate-600">
+                <span className="tabular-nums">
+                  {g.done} / {g.total} ünite
+                </span>
+                <span className="font-semibold tabular-nums text-indigo-700">%{g.pct}</span>
+              </div>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-indigo-600 transition-all duration-300"
+                  style={{ width: `${g.pct}%` }}
+                />
+              </div>
+            </button>
+          ))}
         </div>
       </div>
     </div>
   );
-}
+};

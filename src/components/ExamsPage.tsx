@@ -21,6 +21,7 @@ import {
 import type { ExamScenario, GradeLevel } from '../types';
 import { GRADE_META, LEVEL_GROUPS } from '../data/curriculum';
 import { getExamsByGrade } from '../data/exams';
+import { EXAM_PREP_PACKS } from '../data/resourcesData';
 import { downloadExamPdf } from '../lib/pdfGenerator';
 import { speakEnglish } from '../lib/audio';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -38,6 +39,10 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [includeKey, setIncludeKey] = useState(true);
   const [customExams, setCustomExams] = useState<ExamScenario[]>([]);
+  const [examMode, setExamMode] = useState<'school' | 'central'>('school');
+  const [activePackId, setActivePackId] = useState<string>(EXAM_PREP_PACKS[0]?.id ?? '');
+  const [centralAnswers, setCentralAnswers] = useState<Record<number, number>>({});
+  const [centralChecked, setCentralChecked] = useState(false);
 
   // Admin add form
   const [showAddForm, setShowAddForm] = useState(false);
@@ -170,20 +175,22 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
   if (activeExam) {
     let earnedAuto = 0;
     let totalAuto = 0;
-    activeExam.questions.forEach((q) => {
+    activeExam.questions.forEach((q, idx) => {
+      const qId = q.id ?? String(idx);
+      const correctStr = String(q.correctAnswer ?? '');
       if (q.type === 'mcq' || q.type === 'listening_mcq') {
         totalAuto += q.points;
-        if (mcqAnswers[q.id] === q.correctAnswer) earnedAuto += q.points;
+        if (mcqAnswers[qId] === correctStr) earnedAuto += q.points;
       } else if (q.type === 'fill') {
         totalAuto += q.points;
-        if ((textAnswers[q.id] || '').trim().toLowerCase() === q.correctAnswer.toLowerCase()) {
+        if ((textAnswers[qId] || '').trim().toLowerCase() === correctStr.toLowerCase()) {
           earnedAuto += q.points;
         }
       }
     });
 
     return (
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10">
+      <div className="page-container py-10">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
@@ -200,13 +207,13 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
             onClick={() => handleDownloadPdf(activeExam)}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
           >
-            <FileDown className="w-4 h-4 text-[#0B5D6B]" />
+            <FileDown className="w-4 h-4 text-[#065666]" />
             {downloadingId === activeExam.id ? 'PDF Hazırlanıyor…' : 'Yazılı PDF İndir'}
           </button>
         </div>
 
         <div className="mt-5 pb-6 border-b border-slate-200">
-          <p className="text-xs font-mono text-[#0B5D6B]">
+          <p className="text-xs font-mono text-[#065666]">
             {activeExam.term} · Senaryo {activeExam.scenario} · {activeExam.durationMinutes} dk · {activeExam.totalPoints} Puan
           </p>
           <h1 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900">
@@ -218,14 +225,14 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
         <div className="mt-5 bg-[#F6F8F9] border border-slate-200 rounded-xl p-4">
           <p className="text-xs font-semibold text-slate-900">Ölçülen Kazanımlar:</p>
           <ul className="mt-1.5 space-y-1 text-xs text-slate-600">
-            {activeExam.outcomes.map((o, i) => (
+            {(activeExam.outcomes ?? []).map((o, i) => (
               <li key={i}>• {o}</li>
             ))}
           </ul>
         </div>
 
         {checked && (
-          <div className="mt-6 rounded-xl bg-[#E8F3F5] border border-[#0B5D6B]/20 p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="mt-6 rounded-xl bg-[#E8F3F5] border border-[#065666]/20 p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="font-display text-lg font-bold text-slate-900">
                 Otomatik Değerlendirme: {earnedAuto} / {totalAuto} Puan
@@ -251,16 +258,18 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
 
         <div className="mt-6 space-y-5">
           {activeExam.questions.map((q, idx) => {
+            const qId = q.id ?? String(idx);
+            const correctStr = String(q.correctAnswer ?? '');
             const isAutoOk =
               ((q.type === 'mcq' || q.type === 'listening_mcq') &&
-                mcqAnswers[q.id] === q.correctAnswer) ||
+                mcqAnswers[qId] === correctStr) ||
               (q.type === 'fill' &&
-                (textAnswers[q.id] || '').trim().toLowerCase() ===
-                  q.correctAnswer.toLowerCase());
+                (textAnswers[qId] || '').trim().toLowerCase() ===
+                  correctStr.toLowerCase());
 
             return (
               <div
-                key={q.id}
+                key={qId}
                 className="bg-white border border-slate-200 rounded-xl p-6"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -269,7 +278,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
                   </p>
                   <div className="flex items-center gap-3 text-xs font-mono">
                     <span className="text-slate-500">{q.outcomeCode}</span>
-                    <span className="font-semibold text-[#0B5D6B] tabular-nums">
+                    <span className="font-semibold text-[#065666] tabular-nums">
                       {q.points} Puan
                     </span>
                     {checked && q.type !== 'open' && (
@@ -303,7 +312,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
                     <button
                       type="button"
                       onClick={() => speakEnglish(q.listeningScript!, 0.88)}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#E8F3F5] text-[#0B5D6B] text-sm font-semibold hover:bg-[#d7eaee] cursor-pointer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#E8F3F5] text-[#065666] text-sm font-semibold hover:bg-[#d7eaee] cursor-pointer"
                     >
                       <Volume2 className="w-4 h-4" />
                       Dinleme Kaydını Oynat
@@ -325,15 +334,15 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
                 {(q.type === 'mcq' || q.type === 'listening_mcq') && q.options && (
                   <div className="mt-4 space-y-2">
                     {q.options.map((opt) => {
-                      const active = mcqAnswers[q.id] === opt;
-                      const isAnswer = opt === q.correctAnswer;
+                      const active = mcqAnswers[qId] === opt;
+                      const isAnswer = opt === correctStr;
                       let cls =
-                        'border-slate-200 bg-white text-slate-800 hover:border-[#0B5D6B]';
+                        'border-slate-200 bg-white text-slate-800 hover:border-[#065666]';
                       if (checked) {
                         if (isAnswer) cls = 'border-[#047857] bg-[#ECFDF5] text-[#047857]';
                         else if (active) cls = 'border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]';
                       } else if (active) {
-                        cls = 'border-[#0B5D6B] bg-[#E8F3F5] text-[#0B5D6B]';
+                        cls = 'border-[#065666] bg-[#E8F3F5] text-[#065666]';
                       }
                       return (
                         <button
@@ -341,7 +350,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
                           type="button"
                           disabled={checked}
                           onClick={() =>
-                            setMcqAnswers((prev) => ({ ...prev, [q.id]: opt }))
+                            setMcqAnswers((prev) => ({ ...prev, [qId]: opt }))
                           }
                           className={`w-full text-left p-3.5 rounded-lg border text-sm font-medium transition-colors cursor-pointer ${cls}`}
                         >
@@ -356,12 +365,12 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
                   <input
                     type="text"
                     disabled={checked}
-                    value={textAnswers[q.id] || ''}
+                    value={textAnswers[qId] || ''}
                     onChange={(e) =>
-                      setTextAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                      setTextAnswers((prev) => ({ ...prev, [qId]: e.target.value }))
                     }
                     placeholder="Cevabınızı yazın..."
-                    className="mt-4 w-full max-w-sm px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:border-[#0B5D6B] outline-none"
+                    className="mt-4 w-full max-w-sm px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:border-[#065666] outline-none"
                   />
                 )}
 
@@ -369,12 +378,12 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
                   <textarea
                     rows={4}
                     disabled={checked}
-                    value={textAnswers[q.id] || ''}
+                    value={textAnswers[qId] || ''}
                     onChange={(e) =>
-                      setTextAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                      setTextAnswers((prev) => ({ ...prev, [qId]: e.target.value }))
                     }
                     placeholder="İngilizce cümlelerinizi buraya yazın..."
-                    className="mt-4 w-full px-4 py-3 rounded-lg border border-slate-300 text-sm focus:border-[#0B5D6B] outline-none"
+                    className="mt-4 w-full px-4 py-3 rounded-lg border border-slate-300 text-sm focus:border-[#065666] outline-none"
                   />
                 )}
 
@@ -402,7 +411,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
             <button
               type="button"
               onClick={() => setChecked(true)}
-              className="px-6 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+              className="px-6 py-3 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] cursor-pointer"
             >
               Sınavı Bitir ve Cevap Anahtarını Göster
             </button>
@@ -410,7 +419,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
             <button
               type="button"
               onClick={() => setActiveExam(null)}
-              className="px-6 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+              className="px-6 py-3 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] cursor-pointer"
             >
               Tüm Senaryolara Dön
             </button>
@@ -421,7 +430,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
+    <div className="page-container py-10 sm:py-12">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-slate-200">
         <div>
           <p className="text-xs font-mono text-[#047857]">
@@ -441,7 +450,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
               type="checkbox"
               checked={includeKey}
               onChange={(e) => setIncludeKey(e.target.checked)}
-              className="w-4 h-4 accent-[#0B5D6B]"
+              className="w-4 h-4 accent-[#065666]"
             />
             <span>PDF’e puan baremi ekle</span>
           </label>
@@ -450,7 +459,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
             <button
               type="button"
               onClick={() => setShowAddForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Senaryo Ekle
@@ -459,8 +468,193 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
         </div>
       </div>
 
+      {/* Mode Switcher: Okul Yazılıları / Merkezi Sınav Denemeleri */}
+      <div className="mt-6 flex flex-wrap items-center gap-2 rounded-2xl bg-[#F1F6F8] p-1.5 w-fit border border-slate-200">
+        <button
+          type="button"
+          onClick={() => setExamMode('school')}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+            examMode === 'school'
+              ? 'bg-[#065666] text-white shadow-sm'
+              : 'text-slate-700 hover:bg-white'
+          }`}
+        >
+          Sınıf Yazılı Senaryoları (1–3)
+        </button>
+        <button
+          type="button"
+          onClick={() => setExamMode('central')}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+            examMode === 'central'
+              ? 'bg-[#065666] text-white shadow-sm'
+              : 'text-slate-700 hover:bg-white'
+          }`}
+        >
+          Merkezi Sınav Mini Denemeleri (LGS · YDT · YDS)
+        </button>
+      </div>
+
+      {examMode === 'central' && (() => {
+        const activePack =
+          EXAM_PREP_PACKS.find((p) => p.id === activePackId) ?? EXAM_PREP_PACKS[0];
+        if (!activePack) return null;
+        const correctCount = activePack.questions.reduce(
+          (acc, q, idx) => acc + (centralAnswers[idx] === q.answer ? 1 : 0),
+          0
+        );
+        const answeredCount = Object.keys(centralAnswers).length;
+        return (
+          <section className="mt-8 space-y-6">
+            <div className="flex flex-wrap gap-2">
+              {EXAM_PREP_PACKS.map((pack) => {
+                const isActive = pack.id === activePack.id;
+                return (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    onClick={() => {
+                      setActivePackId(pack.id);
+                      setCentralAnswers({});
+                      setCentralChecked(false);
+                    }}
+                    className={`px-4 py-2.5 rounded-xl text-sm font-semibold border transition-all text-left ${
+                      isActive
+                        ? 'bg-[#065666] border-[#065666] text-white shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-[#065666]/40 hover:bg-[#F1F6F8]'
+                    }`}
+                  >
+                    <span className="font-mono text-xs mr-2 opacity-80">{pack.examCode}</span>
+                    {pack.titleTr}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-xs font-bold font-mono">
+                      {activePack.examCode}
+                    </span>
+                    <span className="text-xs font-medium text-slate-500">
+                      Önerilen Süre: {activePack.durationMin} dk · {activePack.questions.length} Soru
+                    </span>
+                  </div>
+                  <h2 className="mt-2 text-2xl font-bold text-[#062B33]">{activePack.titleTr}</h2>
+                  <p className="mt-1 text-sm text-slate-600">{activePack.summaryTr}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCentralChecked(true)}
+                    className="px-4 py-2 rounded-xl bg-[#065666] hover:bg-[#04414D] text-white text-sm font-semibold transition-colors"
+                  >
+                    Cevapları Kontrol Et
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCentralAnswers({});
+                      setCentralChecked(false);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition-colors"
+                  >
+                    Sıfırla
+                  </button>
+                </div>
+              </div>
+
+              {centralChecked && (
+                <div className="mt-5 rounded-xl bg-[#E8F3F5] border border-[#065666]/20 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-[#062B33]">
+                    Sonuç: {correctCount} / {activePack.questions.length} doğru
+                    {answeredCount < activePack.questions.length && (
+                      <span className="ml-2 text-slate-600 font-normal">
+                        ({activePack.questions.length - answeredCount} boş)
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-sm font-bold text-[#065666]">
+                    Başarı: %{Math.round((correctCount / activePack.questions.length) * 100)}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {activePack.questions.map((q, qIdx) => {
+                const selected = centralAnswers[qIdx];
+                const isCorrect = selected === q.answer;
+                return (
+                  <article
+                    key={qIdx}
+                    className="rounded-2xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm"
+                  >
+                    <p className="text-xs font-mono font-bold text-[#065666] mb-1">
+                      SORU {qIdx + 1}
+                    </p>
+                    <p className="text-base font-medium text-[#062B33] leading-relaxed">{q.q}</p>
+                    <div className="mt-4 grid sm:grid-cols-2 gap-2.5">
+                      {q.options.map((opt, optIdx) => {
+                        const letter = String.fromCharCode(65 + optIdx);
+                        const chosen = selected === optIdx;
+                        const rightOption = optIdx === q.answer;
+                        let style =
+                          'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#065666]/50 hover:bg-[#F1F6F8]';
+                        if (centralChecked) {
+                          if (rightOption) {
+                            style = 'border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold';
+                          } else if (chosen && !rightOption) {
+                            style = 'border-rose-500 bg-rose-50 text-rose-900';
+                          } else {
+                            style = 'border-slate-200 bg-white text-slate-400';
+                          }
+                        } else if (chosen) {
+                          style = 'border-[#065666] bg-[#E8F3F5] text-[#062B33] font-semibold';
+                        }
+                        return (
+                          <button
+                            key={optIdx}
+                            type="button"
+                            onClick={() => {
+                              if (centralChecked) return;
+                              setCentralAnswers((prev) => ({ ...prev, [qIdx]: optIdx }));
+                            }}
+                            className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-all ${style}`}
+                          >
+                            <span className="font-mono font-bold shrink-0">{letter})</span>
+                            <span>{opt}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {centralChecked && (
+                      <div
+                        className={`mt-4 rounded-xl px-4 py-3 text-sm ${
+                          isCorrect
+                            ? 'bg-emerald-50 text-emerald-900 border border-emerald-200'
+                            : 'bg-amber-50 text-amber-900 border border-amber-200'
+                        }`}
+                      >
+                        <span className="font-bold mr-1">
+                          {isCorrect ? 'Doğru!' : `Doğru cevap: ${String.fromCharCode(65 + q.answer)}.`}
+                        </span>
+                        {q.explanationTr}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
+
+      {examMode === 'school' && (
+        <>
       {adminMsg && (
-        <p className="mt-4 text-sm font-medium text-[#0B5D6B] bg-[#E8F3F5] px-4 py-2.5 rounded-lg">
+        <p className="mt-4 text-sm font-medium text-[#065666] bg-[#E8F3F5] px-4 py-2.5 rounded-lg">
           {adminMsg}
         </p>
       )}
@@ -543,7 +737,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
             <button
               type="submit"
               disabled={savingExam}
-              className="px-5 py-2 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] disabled:opacity-60 cursor-pointer"
+              className="px-5 py-2 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] disabled:opacity-60 cursor-pointer"
             >
               {savingExam ? 'Yayınlanıyor…' : 'Yayınla'}
             </button>
@@ -577,7 +771,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
                     onClick={() => onChangeGrade(grade)}
                     className={`px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#0B5D6B] text-white'
+                        ? 'bg-[#065666] text-white'
                         : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
                     }`}
                   >
@@ -612,10 +806,10 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
         {exams.map((exam) => (
           <article
             key={exam.id}
-            className="card-lift bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between hover:border-[#0B5D6B]"
+            className="card-lift bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between hover:border-[#065666]"
           >
             <div>
-              <p className="text-xs font-mono text-[#0B5D6B] tabular-nums">
+              <p className="text-xs font-mono text-[#065666] tabular-nums">
                 {exam.term} · Senaryo {exam.scenario}
               </p>
               <h2 className="mt-2 font-display text-xl font-bold text-slate-900">
@@ -637,7 +831,7 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
               <button
                 type="button"
                 onClick={() => handleOpenExam(exam)}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] transition-colors cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5" />
                 İnteraktif Çöz
@@ -648,13 +842,15 @@ export function ExamsPage({ selectedGrade, onChangeGrade }: ExamsPageProps) {
                 onClick={() => handleDownloadPdf(exam)}
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60"
               >
-                <FileDown className="w-4 h-4 text-[#0B5D6B]" />
+                <FileDown className="w-4 h-4 text-[#065666]" />
                 {downloadingId === exam.id ? 'Hazırlanıyor…' : 'PDF Olarak İndir'}
               </button>
             </div>
           </article>
         ))}
       </div>
+        </>
+      )}
     </div>
   );
 }

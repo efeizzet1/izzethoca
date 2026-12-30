@@ -75,9 +75,9 @@ function Course({ lang }: { lang: Lang }) {
 }
 
 const SCHOOLS = {
-  primary: { title: 'İlkokul', grades: [2, 3, 4] },
-  middle: { title: 'Ortaokul', grades: [5, 6, 7, 8] },
-  high: { title: 'Lise', grades: [9, 10, 11, 12] },
+  school_primary: { title: 'İlkokul', grades: [2, 3, 4] },
+  school_middle: { title: 'Ortaokul', grades: [5, 6, 7, 8] },
+  school_high: { title: 'Lise', grades: [9, 10, 11, 12] },
 } as const;
 
 interface Props {
@@ -87,14 +87,14 @@ interface Props {
 }
 
 export function LanguagePage({ view, onGrade, onNavigate }: Props) {
-  const school = view === 'primary' || view === 'middle' || view === 'high' ? SCHOOLS[view] : null;
+  const school = view === 'school_primary' || view === 'school_middle' || view === 'school_high' ? SCHOOLS[view] : null;
   return (
     <div className="max-w-3xl mx-auto px-4 py-10">
       {school ? (
         <>
           <h1 className="font-display text-3xl font-bold">{school.title}</h1>
           <section className={`${card} mt-6`}>
-            <h2 className="font-bold">İngilizce (Maarif Model ve MEB üniteleri)</h2>
+            <h2 className="font-bold">İngilizce (Maarif Model Uyumlu Üniteler)</h2>
             <div className="flex flex-wrap gap-2 mt-3">
               {school.grades.map((g) => <button key={g} type="button" onClick={() => onGrade(g)} className={main}>{g}. Sınıf</button>)}
             </div>

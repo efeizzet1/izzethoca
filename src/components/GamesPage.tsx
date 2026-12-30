@@ -1,30 +1,64 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Disc3,
   FileDown,
   Gamepad2,
+  Grid3X3,
+  Hash,
   Heart,
   Layers,
+  ListOrdered,
   Maximize2,
   Minimize2,
   RotateCcw,
   Shuffle,
+  Sparkles,
+  Swords,
   Timer,
   Trophy,
   Volume2,
+  VolumeX,
   XCircle,
   Zap,
 } from 'lucide-react';
 import type { GradeLevel, VocabItem } from '../types';
 import { GRADE_META, getUnitDisplayLabel, getUnitsByGrade, LEVEL_GROUPS } from '../data/curriculum';
+import { WORD_BANK, WORD_DECKS } from '../data/wordBank';
 import { speakEnglish } from '../lib/audio';
 import { downloadVocabListPdf } from '../lib/pdfGenerator';
+import { isSfxMuted, playCorrect, playFlip, playWin, playWrong, setSfxMuted } from '../lib/soundFx';
+import { WheelGame } from './games/WheelGame';
+import { WordSearchGame } from './games/WordSearchGame';
+import { SentenceBuilderGame } from './games/SentenceBuilderGame';
+import { DuelGame } from './games/DuelGame';
+import { OddOneOutGame } from './games/OddOneOutGame';
+import { XoxWordGame } from './games/XoxWordGame';
 
-type GameMode = 'memory' | 'hangman' | 'speed' | 'scramble';
+type GameMode =
+  | 'memory'
+  | 'hangman'
+  | 'speed'
+  | 'scramble'
+  | 'wheel'
+  | 'wordsearch'
+  | 'sentence'
+  | 'duel'
+  | 'odd'
+  | 'xox';
 
-interface EnrichedWord extends VocabItem {
+interface EnrichedWord {
+  en: string;
+  word: string;
+  phonetic: string;
+  tr: string;
+  exampleEn: string;
+  exampleTr: string;
+  category: string;
   themeNumber: number;
   themeTitleEn: string;
+  clue?: string;
+  level?: string;
 }
 
 interface MemoryCard {
@@ -64,10 +98,13 @@ function normalizeLetterTarget(word: string): string {
 
 export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
   const units = useMemo(() => getUnitsByGrade(selectedGrade), [selectedGrade]);
+  const [sourceMode, setSourceMode] = useState<'curriculum' | 'bank'>('curriculum');
+  const [selectedDeck, setSelectedDeck] = useState<string>('all');
   const [selectedTheme, setSelectedTheme] = useState<'all' | number>('all');
   const [mode, setMode] = useState<GameMode>('memory');
   const [smartboard, setSmartboard] = useState(false);
   const [downloadingVocab, setDownloadingVocab] = useState(false);
+  const [muted, setMuted] = useState<boolean>(() => isSfxMuted());
 
   const arenaRef = useRef<HTMLDivElement>(null);
 
@@ -75,19 +112,86 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
     setSelectedTheme('all');
   }, [selectedGrade]);
 
+  const activeDeckMeta = useMemo(
+    () => WORD_DECKS.find((d) => d.id === selectedDeck) || WORD_DECKS[0],
+    [selectedDeck]
+  );
+
+  const activeThemeObj = useMemo(
+    () =>
+      selectedTheme === 'all'
+        ? null
+        : units.find((u) => (u.themeNumber ?? u.unitNumber) === selectedTheme) || null,
+    [units, selectedTheme]
+  );
+
   const wordPool = useMemo<EnrichedWord[]>(() => {
+    if (sourceMode === 'bank') {
+      const filtered =
+        selectedDeck === 'all'
+          ? WORD_BANK
+          : WORD_BANK.filter((w) => w.category === selectedDeck);
+      return filtered.map((w) => ({
+        en: w.word,
+        word: w.word,
+        phonetic: '',
+        tr: w.tr,
+        exampleEn: w.exampleEn,
+        exampleTr: '',
+        category: w.category,
+        clue: w.clue,
+        level: w.level,
+        themeNumber: 0,
+        themeTitleEn: activeDeckMeta?.shortLabel || 'Özel Paket',
+      }));
+    }
+
     const targetUnits =
       selectedTheme === 'all'
         ? units
-        : units.filter((u) => u.themeNumber === selectedTheme);
+        : units.filter((u) => (u.themeNumber ?? u.unitNumber) === selectedTheme);
     return targetUnits.flatMap((u) =>
       u.vocab.map((v) => ({
-        ...v,
-        themeNumber: u.themeNumber,
-        themeTitleEn: u.themeTitleEn,
+        en: v.word ?? v.en,
+        word: v.word ?? v.en,
+        phonetic: v.phonetic ?? '',
+        tr: v.tr,
+        exampleEn: v.exampleEn ?? v.example ?? '',
+        exampleTr: v.exampleTr ?? '',
+        category: v.category ?? v.pos ?? '',
+        themeNumber: u.themeNumber ?? u.unitNumber,
+        themeTitleEn: u.themeTitleEn ?? u.titleEn,
       }))
     );
-  }, [units, selectedTheme]);
+  }, [sourceMode, selectedDeck, activeDeckMeta, units, selectedTheme]);
+
+  const topicLabel =
+    sourceMode === 'bank'
+      ? activeDeckMeta?.label || 'Özel Paket'
+      : activeThemeObj
+        ? `${getUnitDisplayLabel(selectedGrade, activeThemeObj.themeNumber ?? activeThemeObj.unitNumber)}: ${activeThemeObj.themeTitleEn ?? activeThemeObj.titleEn}`
+        : `${selectedGrade}. Sınıf Tüm Üniteler`;
+
+  const wheelItems = useMemo(
+    () =>
+      wordPool.map((w) => ({
+        en: w.word,
+        tr: w.tr,
+        clue: w.clue,
+        exampleEn: w.exampleEn,
+      })),
+    [wordPool]
+  );
+
+  const simpleItems = useMemo(
+    () => wordPool.map((w) => ({ en: w.word, tr: w.tr })),
+    [wordPool]
+  );
+
+  const xoxItems = useMemo(
+    () => wordPool.map((w) => ({ en: w.word, tr: w.tr, example: w.exampleEn })),
+    [wordPool]
+  );
 
   // ========== BEST SPEED SCORE ==========
   const [bestSpeedScore, setBestSpeedScore] = useState<number>(() => {
@@ -122,10 +226,11 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
   useEffect(() => {
     initMemoryGame();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedGrade, selectedTheme]);
+  }, [selectedGrade, selectedTheme, sourceMode, selectedDeck]);
 
   const handleFlipCard = (card: MemoryCard) => {
     if (memLocked || flippedIds.includes(card.uid) || matchedKeys.has(card.pairKey)) return;
+    playFlip();
     if (card.kind === 'en') speakEnglish(card.label, 0.92);
     const nextFlipped = [...flippedIds, card.uid];
     setFlippedIds(nextFlipped);
@@ -138,7 +243,13 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
         nextMatched.add(card.pairKey);
         setMatchedKeys(nextMatched);
         setFlippedIds([]);
+        if (nextMatched.size === memCards.length / 2) {
+          playWin();
+        } else {
+          playCorrect();
+        }
       } else {
+        playWrong();
         setMemLocked(true);
         window.setTimeout(() => {
           setFlippedIds([]);
@@ -167,7 +278,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
     setHangIdx(0);
     setGuessedLetters(new Set());
     setHangLives(6);
-  }, [selectedGrade, selectedTheme]);
+  }, [selectedGrade, selectedTheme, sourceMode, selectedDeck]);
 
   const hangWon =
     Boolean(normalizedTarget) &&
@@ -182,7 +293,10 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
     next.add(letter);
     setGuessedLetters(next);
     if (!normalizedTarget.includes(letter)) {
+      playWrong();
       setHangLives((l) => Math.max(0, l - 1));
+    } else {
+      playCorrect();
     }
   };
 
@@ -245,12 +359,14 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
     if (!speedRunning || speedFeedback !== null || !speedWord) return;
     const ok = choiceTr === speedWord.tr;
     if (ok) {
+      playCorrect();
       const nextStreak = speedStreak + 1;
       setSpeedStreak(nextStreak);
       setSpeedScore((s) => s + 10 + (nextStreak >= 3 ? 5 : 0));
       setSpeedFeedback('ok');
       speakEnglish(speedWord.word, 1.0);
     } else {
+      playWrong();
       setSpeedStreak(0);
       setSpeedFeedback('bad');
     }
@@ -287,7 +403,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
   useEffect(() => {
     initScrambleWord(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedGrade, selectedTheme, scramblePool.length]);
+  }, [selectedGrade, selectedTheme, scramblePool.length, sourceMode, selectedDeck]);
 
   const handlePickScrLetter = (tile: { id: number; ch: string }) => {
     if (scrStatus === 'ok') return;
@@ -308,9 +424,11 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
     const targetClean = normalizeLetterTarget(scrItem.word).replace(/[^A-Z]/g, '');
     const userWord = scrBuilt.map((t) => t.ch).join('');
     if (userWord === targetClean) {
+      playCorrect();
       setScrStatus('ok');
       speakEnglish(scrItem.word, 0.92);
     } else {
+      playWrong();
       setScrStatus('bad');
     }
   };
@@ -319,9 +437,11 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
     setDownloadingVocab(true);
     try {
       const heading =
-        selectedTheme === 'all'
-          ? `All ${GRADE_META[selectedGrade].labelPrefix === 'Unit' ? 'Units' : 'Themes'} (${selectedGrade}th Grade)`
-          : `${getUnitDisplayLabel(selectedGrade, selectedTheme)}: ${units.find((u) => u.themeNumber === selectedTheme)?.themeTitleEn || ''}`;
+        sourceMode === 'bank'
+          ? activeDeckMeta?.label || 'Özel Paket'
+          : selectedTheme === 'all'
+            ? `All ${GRADE_META[selectedGrade].labelPrefix === 'Unit' ? 'Units' : 'Themes'} (${selectedGrade}th Grade)`
+            : `${getUnitDisplayLabel(selectedGrade, selectedTheme)}: ${units.find((u) => (u.themeNumber ?? u.unitNumber) === selectedTheme)?.themeTitleEn ?? units.find((u) => (u.themeNumber ?? u.unitNumber) === selectedTheme)?.titleEn ?? ''}`;
       await downloadVocabListPdf(
         selectedGrade,
         heading,
@@ -330,7 +450,10 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
           phonetic: w.phonetic,
           tr: w.tr,
           exampleEn: w.exampleEn,
-          themeLabel: getUnitDisplayLabel(selectedGrade, w.themeNumber),
+          themeLabel:
+            sourceMode === 'bank'
+              ? w.themeTitleEn
+              : getUnitDisplayLabel(selectedGrade, w.themeNumber),
         }))
       );
     } finally {
@@ -342,16 +465,23 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
     setSmartboard((prev) => !prev);
   };
 
-  const activeThemeObj =
-    selectedTheme === 'all'
-      ? null
-      : units.find((u) => u.themeNumber === selectedTheme) || null;
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setSfxMuted(next);
+  };
 
   const gameTabs: { id: GameMode; label: string; desc: string; icon: typeof Layers }[] = [
     { id: 'memory', label: 'Hafıza Kartları', desc: 'Çiftleri eşleştir', icon: Layers },
     { id: 'hangman', label: 'Kelime Tahmini', desc: 'Harfleri bul', icon: Heart },
     { id: 'speed', label: 'Hızlı Test (60 sn)', desc: 'Süreye karşı yarış', icon: Zap },
     { id: 'scramble', label: 'Harf Karıştırma', desc: 'Kelimeyi diz', icon: Shuffle },
+    { id: 'wheel', label: 'Harf Çarkı', desc: 'Çevir ve tahmin et', icon: Disc3 },
+    { id: 'wordsearch', label: 'Harf Avı', desc: 'Tabloda kelime bul', icon: Grid3X3 },
+    { id: 'sentence', label: 'Cümle Atölyesi', desc: 'Kelimeleri sıraya diz', icon: ListOrdered },
+    { id: 'duel', label: 'İkili Düello', desc: '2 kişilik yarış', icon: Swords },
+    { id: 'odd', label: 'Farklıyı Seç', desc: 'Anlam dışı kelime', icon: Sparkles },
+    { id: 'xox', label: 'XOX Sözcük', desc: 'Strateji ve bilgi', icon: Hash },
   ];
 
   return (
@@ -360,39 +490,55 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
       className={`${
         smartboard
           ? 'fixed inset-0 z-50 bg-[#F4F7F9] overflow-y-auto p-4 sm:p-8'
-          : 'max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12'
+          : 'page-container py-10 sm:py-12'
       }`}
     >
       {/* Header */}
       <div className="animate-fade-up flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-slate-200">
         <div>
-          <p className="text-xs font-mono text-[#0B5D6B] tabular-nums">
+          <p className="text-xs font-mono text-[#065666] tabular-nums">
             Üyeliksiz Açık · Akıllı Tahta Uyumlu · {wordPool.length} Kelime
           </p>
           <h1 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-slate-900">
-            {selectedGrade}. Sınıf Kelime Oyunları
+            Sözcük Arenası
           </h1>
           <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-2xl">
-            {activeThemeObj
-              ? `${getUnitDisplayLabel(selectedGrade, activeThemeObj.themeNumber)}: ${activeThemeObj.themeTitleEn} kelimeleriyle oyna veya kelime listesini PDF indir.`
-              : `Tüm ünite kelimeleriyle eğlenerek tekrar yap. Dilersen tek bir ünite/tema seçip sınıfta akıllı tahtada oynatabilirsin.`}
+            {sourceMode === 'bank'
+              ? activeDeckMeta?.description ||
+                'Özgün kelime paketleriyle 10 farklı etkileşimli oyunda yarışarak pratik yap.'
+              : activeThemeObj
+                ? `${getUnitDisplayLabel(selectedGrade, activeThemeObj.themeNumber ?? activeThemeObj.unitNumber)}: ${activeThemeObj.themeTitleEn ?? activeThemeObj.titleEn} kelimeleriyle oyna veya kelime listesini PDF indir.`
+                : `10 farklı oyunla sınıf ünitelerini ya da özel kelime paketlerini akıllı tahtada veya bireysel olarak çalış.`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
           <button
             type="button"
+            onClick={toggleMute}
+            aria-label={muted ? 'Ses efektlerini aç' : 'Ses efektlerini kapat'}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
+          >
+            {muted ? (
+              <VolumeX className="w-4 h-4 text-slate-500" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-[#065666]" />
+            )}
+            {muted ? 'Sessiz' : 'Ses Açık'}
+          </button>
+          <button
+            type="button"
             disabled={downloadingVocab}
             onClick={handleDownloadVocab}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60"
           >
-            <FileDown className="w-4 h-4 text-[#0B5D6B]" />
+            <FileDown className="w-4 h-4 text-[#065666]" />
             {downloadingVocab ? 'Hazırlanıyor…' : 'Kelime Listesi PDF'}
           </button>
           <button
             type="button"
             onClick={toggleSmartboard}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] transition-colors cursor-pointer"
           >
             {smartboard ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             {smartboard ? 'Tam Ekrandan Çık' : 'Akıllı Tahta Modu'}
@@ -400,65 +546,114 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
         </div>
       </div>
 
-      {/* Grade + Theme Controls */}
-      <div className="mt-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 animate-fade-up-delay-1">
-        <div
-          role="tablist"
-          aria-label="Oyun sınıf seçimi"
-          className="flex items-center gap-1.5 overflow-x-auto pb-1"
-        >
-          {LEVEL_GROUPS.map((group, groupIdx) => (
-            <div key={group.id} className="flex items-center gap-1.5 shrink-0">
-              {groupIdx > 0 && (
-                <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
-              )}
-              <span className="text-xs font-mono text-slate-500 whitespace-nowrap shrink-0 px-1.5">
-                {group.labelTr}
-              </span>
-              {group.grades.map((grade) => {
-                const active = grade === selectedGrade;
-                return (
-                  <button
-                    key={grade}
-                    role="tab"
-                    aria-selected={active}
-                    type="button"
-                    onClick={() => onChangeGrade(grade)}
-                    className={`px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#0B5D6B] text-white'
-                        : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    {grade}. Sınıf
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+      {/* Source Switcher + Grade / Deck Controls */}
+      <div className="mt-6 space-y-4 animate-fade-up-delay-1">
+        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+          <button
+            type="button"
+            onClick={() => setSourceMode('curriculum')}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+              sourceMode === 'curriculum'
+                ? 'bg-[#065666] text-white'
+                : 'text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            Sınıf Üniteleri (2–12)
+          </button>
+          <button
+            type="button"
+            onClick={() => setSourceMode('bank')}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+              sourceMode === 'bank'
+                ? 'bg-[#065666] text-white'
+                : 'text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            Özel Paketler
+          </button>
         </div>
 
-        <select
-          aria-label="Ünite/Tema filtresi"
-          value={selectedTheme}
-          onChange={(e) =>
-            setSelectedTheme(e.target.value === 'all' ? 'all' : Number(e.target.value))
-          }
-          className="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-800 lg:min-w-[270px]"
-        >
-          <option value="all">
-            All {GRADE_META[selectedGrade].labelPrefix === 'Unit' ? 'Units' : 'Themes'} ({wordPool.length} words)
-          </option>
-          {units.map((u) => (
-            <option key={u.unitKey} value={u.themeNumber}>
-              {getUnitDisplayLabel(selectedGrade, u.themeNumber)}: {u.themeTitleEn}
-            </option>
-          ))}
-        </select>
+        {sourceMode === 'curriculum' ? (
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div
+              role="tablist"
+              aria-label="Oyun sınıf seçimi"
+              className="flex items-center gap-1.5 overflow-x-auto pb-1"
+            >
+              {LEVEL_GROUPS.map((group, groupIdx) => (
+                <div key={group.id} className="flex items-center gap-1.5 shrink-0">
+                  {groupIdx > 0 && (
+                    <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="text-xs font-mono text-slate-500 whitespace-nowrap shrink-0 px-1.5">
+                    {group.labelTr}
+                  </span>
+                  {group.grades.map((grade) => {
+                    const active = grade === selectedGrade;
+                    return (
+                      <button
+                        key={grade}
+                        role="tab"
+                        aria-selected={active}
+                        type="button"
+                        onClick={() => onChangeGrade(grade)}
+                        className={`px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#065666] text-white'
+                            : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        {grade}. Sınıf
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+
+            <select
+              aria-label="Ünite/Tema filtresi"
+              value={selectedTheme}
+              onChange={(e) =>
+                setSelectedTheme(e.target.value === 'all' ? 'all' : Number(e.target.value))
+              }
+              className="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-800 lg:min-w-[270px]"
+            >
+              <option value="all">
+                All {GRADE_META[selectedGrade].labelPrefix === 'Unit' ? 'Units' : 'Themes'} ({wordPool.length} words)
+              </option>
+              {units.map((u) => (
+                <option key={u.unitKey} value={u.themeNumber ?? u.unitNumber}>
+                  {getUnitDisplayLabel(selectedGrade, u.themeNumber ?? u.unitNumber)}: {u.themeTitleEn ?? u.titleEn}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {WORD_DECKS.map((deck) => {
+              const active = deck.id === selectedDeck;
+              return (
+                <button
+                  key={deck.id}
+                  type="button"
+                  onClick={() => setSelectedDeck(deck.id)}
+                  className={`px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#065666] text-white'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  {deck.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* 4 Game Mode Selector Cards */}
-      <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3 animate-fade-up-delay-2">
+      {/* 10 Game Mode Selector Cards */}
+      <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 animate-fade-up-delay-2">
         {gameTabs.map((tab) => {
           const Icon = tab.icon;
           const active = mode === tab.id;
@@ -469,11 +664,11 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
               onClick={() => setMode(tab.id)}
               className={`card-lift text-left p-4 rounded-xl border transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[#0B5D6B] text-white border-[#0B5D6B]'
-                  : 'bg-white text-slate-800 border-slate-200 hover:border-[#0B5D6B]'
+                  ? 'bg-[#065666] text-white border-[#065666]'
+                  : 'bg-white text-slate-800 border-slate-200 hover:border-[#065666]'
               }`}
             >
-              <Icon className={`w-5 h-5 ${active ? 'text-white' : 'text-[#0B5D6B]'}`} />
+              <Icon className={`w-5 h-5 ${active ? 'text-white' : 'text-[#065666]'}`} />
               <p className="mt-2.5 font-display text-sm sm:text-base font-bold">
                 {tab.label}
               </p>
@@ -531,7 +726,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                 <button
                   type="button"
                   onClick={initMemoryGame}
-                  className="mt-6 px-6 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                  className="mt-6 px-6 py-3 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] cursor-pointer"
                 >
                   Yeni Oyun Başlat
                 </button>
@@ -557,7 +752,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                       }}
                     >
                       <div className={`flip-card-inner h-full ${isShown ? 'is-flipped' : ''}`}>
-                        <div className="flip-card-face h-full rounded-xl bg-[#0B5D6B] text-white flex flex-col items-center justify-center border border-[#0B5D6B]">
+                        <div className="flip-card-face h-full rounded-xl bg-[#065666] text-white flex flex-col items-center justify-center border border-[#065666]">
                           <Gamepad2 className="w-6 h-6 opacity-80" />
                           <span className="mt-1.5 text-xs font-mono opacity-80">?</span>
                         </div>
@@ -613,8 +808,10 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
             </div>
 
             <div className="p-6 rounded-xl bg-[#F4F7F9] border border-slate-200 text-center">
-              <p className="text-xs font-mono text-[#0B5D6B]">
-                {getUnitDisplayLabel(selectedGrade, hangWord.themeNumber)} · {hangWord.themeTitleEn}
+              <p className="text-xs font-mono text-[#065666]">
+                {sourceMode === 'bank'
+                  ? `${hangWord.themeTitleEn}${hangWord.level ? ` · ${hangWord.level}` : ''}`
+                  : `${getUnitDisplayLabel(selectedGrade, hangWord.themeNumber)} · ${hangWord.themeTitleEn}`}
               </p>
               <p className="mt-2 font-display text-xl font-bold text-slate-900">
                 İpucu: {hangWord.tr}
@@ -622,7 +819,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
               <button
                 type="button"
                 onClick={() => speakEnglish(hangWord.word, 0.85)}
-                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E5F2F5] text-[#0B5D6B] text-sm font-semibold hover:bg-[#d5e9ee] cursor-pointer"
+                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E5F2F5] text-[#065666] text-sm font-semibold hover:bg-[#d5e9ee] cursor-pointer"
               >
                 <Volume2 className="w-4 h-4" />
                 Telaffuzu Dinle
@@ -662,7 +859,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                   <button
                     type="button"
                     onClick={() => resetHangman((hangIdx + 1) % wordPool.length)}
-                    className="mt-4 px-5 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                    className="mt-4 px-5 py-2.5 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] cursor-pointer"
                   >
                     Sonraki Kelime
                   </button>
@@ -683,7 +880,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                     onClick={() => handleGuessLetter(letter)}
                     className={`w-10 h-11 rounded-lg font-mono text-sm font-semibold border transition-transform duration-150 cursor-pointer active:scale-95 ${
                       !used
-                        ? 'bg-white border-slate-300 text-slate-800 hover:border-[#0B5D6B] hover:bg-[#E5F2F5]'
+                        ? 'bg-white border-slate-300 text-slate-800 hover:border-[#065666] hover:bg-[#E5F2F5]'
                         : hit
                         ? 'bg-[#ECFDF5] border-[#047857] text-[#047857]'
                         : 'bg-slate-100 border-slate-200 text-slate-400'
@@ -717,7 +914,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                 {speedRunning && (
                   <span
                     className={`inline-flex items-center gap-1 font-bold ${
-                      speedTime <= 10 ? 'text-[#B91C1C]' : 'text-[#0B5D6B]'
+                      speedTime <= 10 ? 'text-[#B91C1C]' : 'text-[#065666]'
                     }`}
                   >
                     <Timer className="w-4 h-4" />
@@ -729,7 +926,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
 
             {!speedRunning && !speedDone && (
               <div className="py-12 text-center bg-[#F4F7F9] rounded-xl border border-slate-200">
-                <Zap className="w-10 h-10 text-[#0B5D6B] mx-auto" />
+                <Zap className="w-10 h-10 text-[#065666] mx-auto" />
                 <h3 className="mt-3 font-display text-2xl font-bold text-slate-900">
                   Süreye Karşı Yarışa Hazır Mısın?
                 </h3>
@@ -739,7 +936,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                 <button
                   type="button"
                   onClick={startSpeedGame}
-                  className="mt-6 px-7 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] transition-colors cursor-pointer"
+                  className="mt-6 px-7 py-3 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] transition-colors cursor-pointer"
                 >
                   60 Saniyeyi Başlat
                 </button>
@@ -758,7 +955,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                 <button
                   type="button"
                   onClick={startSpeedGame}
-                  className="mt-6 px-6 py-3 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                  className="mt-6 px-6 py-3 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] cursor-pointer"
                 >
                   Tekrar Yarış
                 </button>
@@ -780,7 +977,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                     Skor: <strong className="text-slate-900">{speedScore}</strong>
                   </span>
                   <span>
-                    Seri: <strong className="text-[#0B5D6B]">{speedStreak}</strong>
+                    Seri: <strong className="text-[#065666]">{speedStreak}</strong>
                   </span>
                 </div>
 
@@ -791,7 +988,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                   <button
                     type="button"
                     onClick={() => speakEnglish(speedWord.word, 0.95)}
-                    className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B5D6B] hover:underline cursor-pointer"
+                    className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-[#065666] hover:underline cursor-pointer"
                   >
                     <Volume2 className="w-4 h-4" />
                     Dinle
@@ -804,7 +1001,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                       key={opt}
                       type="button"
                       onClick={() => handleSpeedAnswer(opt)}
-                      className="p-4 rounded-xl bg-white border border-slate-300 text-slate-900 font-semibold text-base hover:border-[#0B5D6B] hover:bg-[#E5F2F5] transition-all cursor-pointer active:scale-[0.98]"
+                      className="p-4 rounded-xl bg-white border border-slate-300 text-slate-900 font-semibold text-base hover:border-[#065666] hover:bg-[#E5F2F5] transition-all cursor-pointer active:scale-[0.98]"
                     >
                       {opt}
                     </button>
@@ -838,8 +1035,10 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
             </div>
 
             <div className="p-6 rounded-xl bg-[#F4F7F9] border border-slate-200 text-center">
-              <p className="text-xs font-mono text-[#0B5D6B]">
-                {getUnitDisplayLabel(selectedGrade, scrItem.themeNumber)} · {scrItem.themeTitleEn}
+              <p className="text-xs font-mono text-[#065666]">
+                {sourceMode === 'bank'
+                  ? `${scrItem.themeTitleEn}${scrItem.level ? ` · ${scrItem.level}` : ''}`
+                  : `${getUnitDisplayLabel(selectedGrade, scrItem.themeNumber)} · ${scrItem.themeTitleEn}`}
               </p>
               <p className="mt-2 font-display text-2xl font-bold text-slate-900">
                 {scrItem.tr}
@@ -847,7 +1046,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
               <button
                 type="button"
                 onClick={() => speakEnglish(scrItem.word, 0.85)}
-                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E5F2F5] text-[#0B5D6B] text-sm font-semibold hover:bg-[#d5e9ee] cursor-pointer"
+                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E5F2F5] text-[#065666] text-sm font-semibold hover:bg-[#d5e9ee] cursor-pointer"
               >
                 <Volume2 className="w-4 h-4" />
                 Sesli İpucu Dinle
@@ -871,7 +1070,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                       key={tile.id}
                       type="button"
                       onClick={() => handleUnpickScrLetter(tile)}
-                      className="w-11 h-12 rounded-lg bg-[#0B5D6B] text-white font-mono text-lg font-bold cursor-pointer active:scale-95 transition-transform"
+                      className="w-11 h-12 rounded-lg bg-[#065666] text-white font-mono text-lg font-bold cursor-pointer active:scale-95 transition-transform"
                     >
                       {tile.ch}
                     </button>
@@ -886,7 +1085,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                     key={tile.id}
                     type="button"
                     onClick={() => handlePickScrLetter(tile)}
-                    className="w-11 h-12 rounded-lg bg-white border border-slate-300 text-slate-900 font-mono text-lg font-bold hover:border-[#0B5D6B] hover:bg-[#E5F2F5] cursor-pointer active:scale-95 transition-all"
+                    className="w-11 h-12 rounded-lg bg-white border border-slate-300 text-slate-900 font-mono text-lg font-bold hover:border-[#065666] hover:bg-[#E5F2F5] cursor-pointer active:scale-95 transition-all"
                   >
                     {tile.ch}
                   </button>
@@ -919,7 +1118,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                     <button
                       type="button"
                       onClick={checkScramble}
-                      className="px-6 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                      className="px-6 py-2.5 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] cursor-pointer"
                     >
                       Kontrol Et
                     </button>
@@ -928,7 +1127,7 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
                   <button
                     type="button"
                     onClick={() => initScrambleWord((scrIdx + 1) % scramblePool.length)}
-                    className="px-6 py-2.5 rounded-lg bg-[#0B5D6B] text-white text-sm font-semibold hover:bg-[#084954] cursor-pointer"
+                    className="px-6 py-2.5 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] cursor-pointer"
                   >
                     Sonraki Kelime
                   </button>
@@ -937,6 +1136,13 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
             </div>
           </div>
         )}
+
+        {mode === 'wheel' && <WheelGame items={wheelItems} topicLabel={topicLabel} />}
+        {mode === 'wordsearch' && <WordSearchGame items={simpleItems} topicLabel={topicLabel} />}
+        {mode === 'sentence' && <SentenceBuilderGame />}
+        {mode === 'duel' && <DuelGame items={simpleItems} topicLabel={topicLabel} />}
+        {mode === 'odd' && <OddOneOutGame />}
+        {mode === 'xox' && <XoxWordGame items={xoxItems} topicLabel={topicLabel} />}
       </div>
     </div>
   );

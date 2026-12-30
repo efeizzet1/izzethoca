@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { AppView, CurriculumUnit, GradeLevel } from './types';
+import type { AppView, CurriculumUnit, GradeLevel, TrackLang } from './types';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
-import { Footer } from './components/Footer';
+import Footer from './components/Footer';
 import { AuthModal } from './components/AuthModal';
 import { HomePage } from './components/HomePage';
 import { UnitsPage } from './components/UnitsPage';
@@ -12,10 +12,18 @@ import { GamesPage } from './components/GamesPage';
 import { WorksheetsPage } from './components/WorksheetsPage';
 import { ExamsPage } from './components/ExamsPage';
 import { ProfilePage } from './components/ProfilePage';
-import { LanguagePage } from './components/LanguagePage';
+import SchoolStagePage from './components/SchoolStagePage';
+import LanguageCoursePage from './components/LanguageCoursePage';
+import ToolsPage from './components/ToolsPage';
+import { GrammarPage } from './components/GrammarPage';
+import { BusinessEnglishPage } from './components/BusinessEnglishPage';
+import { ResourcesPage } from './components/ResourcesPage';
+import { LeaderboardPage } from './components/LeaderboardPage';
+import { TeacherClassesPage } from './components/TeacherClassesPage';
+import { getUnitByKey } from './data/curriculum';
 
 function AppShell() {
-  const { user, profile, updateSelectedGrade } = useAuth();
+  const { user, profile, needsOnboarding, updateSelectedGrade } = useAuth();
   const [view, setView] = useState<AppView>('home');
   const [selectedGrade, setSelectedGrade] = useState<GradeLevel>(5);
   const [activeUnit, setActiveUnit] = useState<CurriculumUnit | null>(null);
@@ -55,7 +63,7 @@ function AppShell() {
     if (!user) {
       setPendingUnit(unit);
       openAuth(
-        `"${unit.themeTitleEn}" interaktif dersine başlamak ve ilerlemeni kaydetmek için Google hesabınla ücretsiz giriş yap.`
+        `"${unit.titleEn}" interaktif dersine başlamak ve ilerlemeni kaydetmek için Google hesabınla ücretsiz giriş yap.`
       );
       return;
     }
@@ -73,8 +81,35 @@ function AppShell() {
     }
   };
 
+  const handleNavigateAssignment = (assignment: {
+    targetView: AppView;
+    targetGrade?: GradeLevel;
+    targetUnitKey?: string;
+    targetLang?: TrackLang;
+  }) => {
+    if (assignment.targetGrade) {
+      handleGradeChange(assignment.targetGrade);
+    }
+    if (assignment.targetView === 'lesson' && assignment.targetUnitKey) {
+      const unit = getUnitByKey(assignment.targetUnitKey);
+      if (unit) {
+        handleStartUnit(unit);
+        return;
+      }
+    }
+    if (assignment.targetLang === 'en' && assignment.targetView === 'english') {
+      navigate('english');
+      return;
+    }
+    if (assignment.targetLang === 'de' && assignment.targetView === 'german') {
+      navigate('german');
+      return;
+    }
+    navigate(assignment.targetView);
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F8F9] text-[#0F172A]">
+    <div className="min-h-screen flex flex-col bg-[#F1F6F8] text-[#0F172A]">
       <Header
         currentView={view}
         onNavigate={navigate}
@@ -110,17 +145,6 @@ function AppShell() {
           />
         )}
 
-        {['primary', 'middle', 'high', 'english', 'german'].includes(view) && (
-          <LanguagePage
-            view={view}
-            onNavigate={navigate}
-            onGrade={(grade) => {
-              handleGradeChange(grade);
-              navigate('units');
-            }}
-          />
-        )}
-
         {view === 'games' && (
           <GamesPage
             selectedGrade={selectedGrade}
@@ -148,7 +172,48 @@ function AppShell() {
               handleGradeChange(grade);
               navigate('units');
             }}
+            onNavigate={navigate}
             onSignedOut={() => navigate('home')}
+          />
+        )}
+        {view === 'school_primary' && (
+          <SchoolStagePage
+            stage="primary"
+            onSelectEnglishGrade={(grade: number) => {
+              handleGradeChange(grade as GradeLevel);
+              navigate('units');
+            }}
+          />
+        )}
+        {view === 'school_middle' && (
+          <SchoolStagePage
+            stage="middle"
+            onSelectEnglishGrade={(grade: number) => {
+              handleGradeChange(grade as GradeLevel);
+              navigate('units');
+            }}
+          />
+        )}
+        {view === 'school_high' && (
+          <SchoolStagePage
+            stage="high"
+            onSelectEnglishGrade={(grade: number) => {
+              handleGradeChange(grade as GradeLevel);
+              navigate('units');
+            }}
+          />
+        )}
+        {view === 'english' && <LanguageCoursePage lang="en" />}
+        {view === 'german' && <LanguageCoursePage lang="de" />}
+        {view === 'tools' && <ToolsPage />}
+        {view === 'grammar' && <GrammarPage />}
+        {view === 'business' && <BusinessEnglishPage />}
+        {view === 'resources' && <ResourcesPage />}
+        {view === 'leaderboard' && <LeaderboardPage />}
+        {view === 'classes' && (
+          <TeacherClassesPage
+            onOpenAuth={openAuth}
+            onNavigateAssignment={handleNavigateAssignment}
           />
         )}
       </main>
@@ -156,7 +221,8 @@ function AppShell() {
       <Footer onNavigate={navigate} />
 
       <AuthModal
-        open={authModalOpen}
+        open={authModalOpen || needsOnboarding}
+        onboardingMode={needsOnboarding}
         reasonText={authReason}
         onClose={() => {
           setAuthModalOpen(false);

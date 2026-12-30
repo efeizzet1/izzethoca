@@ -3,12 +3,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global Safety Net: Default-deny everything
-    match /{document=**} {
-      allow read, write: if false;
-    }
-
-    // === Global Hardened Primitives ===
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
     function incoming() {
       return request.resource.data;
     }
@@ -30,309 +27,912 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerified() &&
-        request.auth.token.email == 'izzettinefe7@gmail.com';
+      return isVerified()
+        && request.auth.token.email != null
+        && request.auth.token.email == 'izzettinefe7@gmail.com';
     }
 
     function isValidId(id) {
-      return id is string &&
-        id.size() >= 1 &&
-        id.size() <= 128 &&
-        id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidJoinCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
     }
 
     function isValidGrade(grade) {
       return grade is int && grade >= 2 && grade <= 12;
     }
 
-    function isValidDateString(s) {
-      return s is string &&
-        s.size() == 10 &&
-        s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    function isValidRole(role) {
+      return role is string && role in ['student', 'teacher'];
     }
 
-    // === Entity Validation Blueprints ===
+    function isValidStage(stage) {
+      return stage is string && stage in ['primary', 'middle', 'high', 'cefr'];
+    }
+
+    function isValidLang(lang) {
+      return lang is string && lang in ['en', 'de'];
+    }
+
+    function isValidDateString(s) {
+      return s is string && s.size() == 10 && s.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTrackXp(data, field) {
+      return !(field in data) || (data[field] is int && data[field] >= 0 && data[field] <= 1000000);
+    }
+
+    function isRoleTeacher() {
+      return isAdmin() || (
+        isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher'
+      );
+    }
+
+    function isTeacherOfClass(classId) {
+      return isAdmin() || (
+        isSignedIn()
+        && exists(/databases/$(database)/documents/classes/$(classId))
+        && get(/databases/$(database)/documents/classes/$(classId)).data.teacherUid == request.auth.uid
+      );
+    }
+
+    function isClassMember(classId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/classes/$(classId)/members/$(request.auth.uid));
+    }
+
+    // =========================================================================
+    // Validation Helpers
+    // =========================================================================
     function isValidUserProfile(data, expectedUid) {
-      return data.uid is string &&
-        data.uid == expectedUid &&
-        data.uid.size() >= 1 &&
-        data.uid.size() <= 128 &&
-        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.displayName is string &&
-        data.displayName.size() >= 1 &&
-        data.displayName.size() <= 80 &&
-        isValidGrade(data.selectedGrade) &&
-        data.xp is int &&
-        data.xp >= 0 &&
-        data.xp <= 1000000 &&
-        data.streakDays is int &&
-        data.streakDays >= 0 &&
-        data.streakDays <= 36500 &&
-        isValidDateString(data.lastActiveDate) &&
-        data.completedCount is int &&
-        data.completedCount >= 0 &&
-        data.completedCount <= 200 &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'selectedGrade',
+          'xp',
+          'streakDays',
+          'lastActiveDate',
+          'completedCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'selectedGrade',
+          'xp',
+          'streakDays',
+          'lastActiveDate',
+          'completedCount',
+          'role',
+          'schoolStage',
+          'subjectBranch',
+          'primaryXp',
+          'middleXp',
+          'highXp',
+          'cefrXp',
+          'englishXp',
+          'germanXp',
+          'completedNodesCount',
+          'vocabMasteredCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid == expectedUid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && isValidGrade(data.selectedGrade)
+        && data.xp is int && data.xp >= 0 && data.xp <= 1000000
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650
+        && isValidDateString(data.lastActiveDate)
+        && data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 500
+        && (!('role' in data) || isValidRole(data.role))
+        && (!('schoolStage' in data) || isValidStage(data.schoolStage))
+        && (!('subjectBranch' in data) || (data.subjectBranch is string && data.subjectBranch.size() <= 60))
+        && isValidTrackXp(data, 'primaryXp')
+        && isValidTrackXp(data, 'middleXp')
+        && isValidTrackXp(data, 'highXp')
+        && isValidTrackXp(data, 'cefrXp')
+        && isValidTrackXp(data, 'englishXp')
+        && isValidTrackXp(data, 'germanXp')
+        && (!('completedNodesCount' in data) || (data.completedNodesCount is int && data.completedNodesCount >= 0 && data.completedNodesCount <= 5000))
+        && (!('vocabMasteredCount' in data) || (data.vocabMasteredCount is int && data.vocabMasteredCount >= 0 && data.vocabMasteredCount <= 50000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidUnitProgress(data, expectedUid, expectedUnitKey) {
-      return data.uid is string &&
-        data.uid == expectedUid &&
-        data.uid.size() >= 1 &&
-        data.uid.size() <= 128 &&
-        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.unitKey is string &&
-        data.unitKey == expectedUnitKey &&
-        data.unitKey.size() >= 3 &&
-        data.unitKey.size() <= 32 &&
-        data.unitKey.matches('^[a-zA-Z0-9_\\-]+$') &&
-        isValidGrade(data.grade) &&
-        data.themeNumber is int &&
-        data.themeNumber >= 1 &&
-        data.themeNumber <= 12 &&
-        data.visualDone is bool &&
-        data.listeningDone is bool &&
-        data.readingDone is bool &&
-        data.writingDone is bool &&
-        data.speakingDone is bool &&
-        data.bestScore is int &&
-        data.bestScore >= 0 &&
-        data.bestScore <= 100 &&
-        data.attempts is int &&
-        data.attempts >= 0 &&
-        data.attempts <= 1000 &&
-        data.completed is bool &&
-        data.updatedAt is timestamp;
+      return data.keys().hasAll([
+          'uid',
+          'unitKey',
+          'grade',
+          'completedTabs',
+          'quizScore',
+          'bestScore',
+          'xpEarned',
+          'completed',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'unitKey',
+          'grade',
+          'completedTabs',
+          'quizScore',
+          'bestScore',
+          'xpEarned',
+          'completed',
+          'updatedAt'
+        ])
+        && data.uid == expectedUid
+        && data.unitKey == expectedUnitKey
+        && isValidGrade(data.grade)
+        && data.completedTabs is list
+        && data.completedTabs.size() <= 16
+        && data.quizScore is int && data.quizScore >= 0 && data.quizScore <= 100
+        && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100
+        && data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 2000
+        && data.completed is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNodeProgress(data, expectedUid, expectedNodeId) {
+      return data.keys().hasAll([
+          'uid',
+          'nodeId',
+          'trackKey',
+          'stage',
+          'lang',
+          'kind',
+          'score',
+          'xpEarned',
+          'stars',
+          'completed',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'nodeId',
+          'trackKey',
+          'stage',
+          'lang',
+          'kind',
+          'score',
+          'xpEarned',
+          'stars',
+          'completed',
+          'updatedAt'
+        ])
+        && data.uid == expectedUid
+        && data.nodeId == expectedNodeId
+        && data.trackKey is string && data.trackKey.size() >= 1 && data.trackKey.size() <= 64
+        && isValidStage(data.stage)
+        && isValidLang(data.lang)
+        && data.kind in ['vocab', 'grammar', 'reading', 'listening', 'speaking', 'writing', 'checkpoint']
+        && data.score is int && data.score >= 0 && data.score <= 100
+        && data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 2000
+        && data.stars is int && data.stars >= 0 && data.stars <= 3
+        && data.completed is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, expectedUid) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'role',
+          'schoolStage',
+          'selectedGrade',
+          'xp',
+          'primaryXp',
+          'middleXp',
+          'highXp',
+          'cefrXp',
+          'englishXp',
+          'germanXp',
+          'streakDays',
+          'completedNodesCount',
+          'vocabMasteredCount',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'role',
+          'schoolStage',
+          'selectedGrade',
+          'xp',
+          'primaryXp',
+          'middleXp',
+          'highXp',
+          'cefrXp',
+          'englishXp',
+          'germanXp',
+          'streakDays',
+          'completedNodesCount',
+          'vocabMasteredCount',
+          'updatedAt'
+        ])
+        && data.uid == expectedUid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidRole(data.role)
+        && isValidStage(data.schoolStage)
+        && isValidGrade(data.selectedGrade)
+        && data.xp is int && data.xp >= 0 && data.xp <= 1000000
+        && data.primaryXp is int && data.primaryXp >= 0 && data.primaryXp <= 1000000
+        && data.middleXp is int && data.middleXp >= 0 && data.middleXp <= 1000000
+        && data.highXp is int && data.highXp >= 0 && data.highXp <= 1000000
+        && data.cefrXp is int && data.cefrXp >= 0 && data.cefrXp <= 1000000
+        && data.englishXp is int && data.englishXp >= 0 && data.englishXp <= 1000000
+        && data.germanXp is int && data.germanXp >= 0 && data.germanXp <= 1000000
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650
+        && data.completedNodesCount is int && data.completedNodesCount >= 0 && data.completedNodesCount <= 5000
+        && data.vocabMasteredCount is int && data.vocabMasteredCount >= 0 && data.vocabMasteredCount <= 50000
+        && data.updatedAt is timestamp;
     }
 
     function isValidCustomExam(data, expectedId) {
-      return data.id is string &&
-        data.id == expectedId &&
-        data.id.size() >= 3 &&
-        data.id.size() <= 64 &&
-        data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
-        isValidGrade(data.grade) &&
-        data.term is string &&
-        data.term in ['1. Dönem 1. Yazılı', '1. Dönem 2. Yazılı', '2. Dönem 1. Yazılı', '2. Dönem 2. Yazılı'] &&
-        data.scenario is int &&
-        data.scenario >= 1 &&
-        data.scenario <= 3 &&
-        data.title is string &&
-        data.title.size() >= 3 &&
-        data.title.size() <= 140 &&
-        data.subtitle is string &&
-        data.subtitle.size() >= 3 &&
-        data.subtitle.size() <= 240 &&
-        data.durationMinutes is int &&
-        data.durationMinutes >= 10 &&
-        data.durationMinutes <= 120 &&
-        data.outcomes is string &&
-        data.outcomes.size() >= 5 &&
-        data.outcomes.size() <= 500 &&
-        data.questionPrompt is string &&
-        data.questionPrompt.size() >= 5 &&
-        data.questionPrompt.size() <= 1000 &&
-        data.sampleAnswer is string &&
-        data.sampleAnswer.size() >= 3 &&
-        data.sampleAnswer.size() <= 1000 &&
-        data.updatedDateLabel is string &&
-        data.updatedDateLabel.size() >= 4 &&
-        data.updatedDateLabel.size() <= 40 &&
-        data.authorUid is string &&
-        data.authorUid.size() >= 1 &&
-        data.authorUid.size() <= 128 &&
-        data.authorUid.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
+      return data.keys().hasAll([
+          'id',
+          'grade',
+          'term',
+          'examNo',
+          'scenario',
+          'title',
+          'durationMinutes',
+          'totalPoints',
+          'questions',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'grade',
+          'term',
+          'examNo',
+          'scenario',
+          'title',
+          'durationMinutes',
+          'totalPoints',
+          'questions',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id == expectedId
+        && isValidGrade(data.grade)
+        && data.term is int && (data.term == 1 || data.term == 2)
+        && data.examNo is int && (data.examNo == 1 || data.examNo == 2)
+        && data.scenario is string && data.scenario.size() >= 1 && data.scenario.size() <= 120
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.durationMinutes is int && data.durationMinutes >= 15 && data.durationMinutes <= 180
+        && data.totalPoints is int && data.totalPoints >= 10 && data.totalPoints <= 100
+        && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 20
+        && data.createdBy is string
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidCustomWorksheet(data, expectedId) {
-      return data.id is string &&
-        data.id == expectedId &&
-        data.id.size() >= 3 &&
-        data.id.size() <= 64 &&
-        data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
-        isValidGrade(data.grade) &&
-        data.themeNumber is int &&
-        data.themeNumber >= 1 &&
-        data.themeNumber <= 12 &&
-        data.title is string &&
-        data.title.size() >= 3 &&
-        data.title.size() <= 140 &&
-        data.summary is string &&
-        data.summary.size() >= 5 &&
-        data.summary.size() <= 300 &&
-        data.skillFocus is string &&
-        data.skillFocus.size() >= 3 &&
-        data.skillFocus.size() <= 80 &&
-        data.updatedDateLabel is string &&
-        data.updatedDateLabel.size() >= 4 &&
-        data.updatedDateLabel.size() <= 40 &&
-        data.authorUid is string &&
-        data.authorUid.size() >= 1 &&
-        data.authorUid.size() <= 128 &&
-        data.authorUid.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
+      return data.keys().hasAll([
+          'id',
+          'grade',
+          'unitNumber',
+          'title',
+          'category',
+          'durationMinutes',
+          'questions',
+          'teacherNote',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'grade',
+          'unitNumber',
+          'title',
+          'category',
+          'durationMinutes',
+          'questions',
+          'teacherNote',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id == expectedId
+        && isValidGrade(data.grade)
+        && data.unitNumber is int && data.unitNumber >= 1 && data.unitNumber <= 12
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.category in ['Vocabulary', 'Grammar', 'Reading', 'Writing']
+        && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 120
+        && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 30
+        && data.teacherNote is string && data.teacherNote.size() <= 600
+        && data.createdBy is string
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
-    // === User Profiles (Strict Owner-Only PII Isolation) ===
+    function isValidClassroom(data, expectedId) {
+      return data.keys().hasAll([
+          'id',
+          'teacherUid',
+          'teacherName',
+          'name',
+          'gradeLevel',
+          'schoolStage',
+          'language',
+          'joinCode',
+          'description',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'teacherUid',
+          'teacherName',
+          'name',
+          'gradeLevel',
+          'schoolStage',
+          'language',
+          'joinCode',
+          'description',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id == expectedId
+        && data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && isValidGrade(data.gradeLevel)
+        && isValidStage(data.schoolStage)
+        && data.language in ['en', 'de', 'both']
+        && isValidJoinCode(data.joinCode)
+        && data.description is string && data.description.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJoinCodeDoc(data, expectedCode) {
+      return data.keys().hasAll([
+          'code',
+          'classId',
+          'className',
+          'teacherUid',
+          'teacherName',
+          'gradeLevel',
+          'schoolStage',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'code',
+          'classId',
+          'className',
+          'teacherUid',
+          'teacherName',
+          'gradeLevel',
+          'schoolStage',
+          'createdAt'
+        ])
+        && data.code == expectedCode
+        && isValidJoinCode(data.code)
+        && isValidId(data.classId)
+        && data.className is string && data.className.size() >= 2 && data.className.size() <= 80
+        && data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80
+        && isValidGrade(data.gradeLevel)
+        && isValidStage(data.schoolStage)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEnrollment(data, expectedUid, expectedClassId) {
+      return data.keys().hasAll([
+          'classId',
+          'uid',
+          'className',
+          'teacherName',
+          'joinCode',
+          'gradeLevel',
+          'schoolStage',
+          'enrolledAt'
+        ])
+        && data.keys().hasOnly([
+          'classId',
+          'uid',
+          'className',
+          'teacherName',
+          'joinCode',
+          'gradeLevel',
+          'schoolStage',
+          'enrolledAt'
+        ])
+        && data.classId == expectedClassId
+        && data.uid == expectedUid
+        && data.className is string && data.className.size() >= 2 && data.className.size() <= 80
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80
+        && isValidJoinCode(data.joinCode)
+        && isValidGrade(data.gradeLevel)
+        && isValidStage(data.schoolStage)
+        && data.enrolledAt is timestamp;
+    }
+
+    function isValidClassMember(data, expectedClassId, expectedStudentUid) {
+      return data.keys().hasAll([
+          'uid',
+          'classId',
+          'joinCode',
+          'displayName',
+          'gradeLevel',
+          'xp',
+          'completedAssignments',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'classId',
+          'joinCode',
+          'displayName',
+          'gradeLevel',
+          'xp',
+          'completedAssignments',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && data.uid == expectedStudentUid
+        && data.classId == expectedClassId
+        && isValidJoinCode(data.joinCode)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidGrade(data.gradeLevel)
+        && data.xp is int && data.xp >= 0 && data.xp <= 1000000
+        && data.completedAssignments is int && data.completedAssignments >= 0 && data.completedAssignments <= 1000
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassMaterial(data, expectedClassId, expectedMaterialId) {
+      return data.keys().hasAll([
+          'id',
+          'classId',
+          'teacherUid',
+          'title',
+          'content',
+          'category',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'classId',
+          'teacherUid',
+          'title',
+          'content',
+          'category',
+          'linkUrl',
+          'targetView',
+          'targetGrade',
+          'targetUnitKey',
+          'createdAt'
+        ])
+        && data.id == expectedMaterialId
+        && data.classId == expectedClassId
+        && data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && data.category in ['grammar', 'vocabulary', 'reading', 'listening', 'video', 'link']
+        && (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 500))
+        && (!('targetView' in data) || (data.targetView is string && data.targetView.size() <= 40))
+        && (!('targetGrade' in data) || isValidGrade(data.targetGrade))
+        && (!('targetUnitKey' in data) || (data.targetUnitKey is string && data.targetUnitKey.size() <= 40))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidClassAssignment(data, expectedClassId, expectedAssignmentId) {
+      return data.keys().hasAll([
+          'id',
+          'classId',
+          'teacherUid',
+          'title',
+          'instructions',
+          'targetType',
+          'targetView',
+          'dueDate',
+          'xpReward',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'classId',
+          'teacherUid',
+          'title',
+          'instructions',
+          'targetType',
+          'targetView',
+          'targetGrade',
+          'targetUnitKey',
+          'targetLang',
+          'dueDate',
+          'xpReward',
+          'createdAt'
+        ])
+        && data.id == expectedAssignmentId
+        && data.classId == expectedClassId
+        && data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.instructions is string && data.instructions.size() <= 1000
+        && data.targetType in ['unit', 'vocab', 'game', 'course', 'exam', 'custom']
+        && data.targetView is string && data.targetView.size() >= 1 && data.targetView.size() <= 40
+        && (!('targetGrade' in data) || isValidGrade(data.targetGrade))
+        && (!('targetUnitKey' in data) || (data.targetUnitKey is string && data.targetUnitKey.size() <= 40))
+        && (!('targetLang' in data) || isValidLang(data.targetLang))
+        && isValidDateString(data.dueDate)
+        && data.xpReward is int && data.xpReward >= 10 && data.xpReward <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSubmission(data, expectedClassId, expectedAssignmentId, expectedStudentUid) {
+      return data.keys().hasAll([
+          'studentUid',
+          'classId',
+          'assignmentId',
+          'studentName',
+          'status',
+          'score',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'studentUid',
+          'classId',
+          'assignmentId',
+          'studentName',
+          'status',
+          'score',
+          'completedAt',
+          'updatedAt'
+        ])
+        && data.studentUid == expectedStudentUid
+        && data.classId == expectedClassId
+        && data.assignmentId == expectedAssignmentId
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80
+        && data.status in ['completed', 'in_progress', 'not_started']
+        && data.score is int && data.score >= 0 && data.score <= 100
+        && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Private User Profiles & Progress Subcollections
+    // =========================================================================
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId);
-      allow list: if false;
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
 
-      allow create: if isValidId(userId) &&
-        isOwner(userId) &&
-        isValidUserProfile(incoming(), request.auth.uid) &&
-        incoming().keys().hasAll([
-          'uid', 'displayName', 'selectedGrade', 'xp',
-          'streakDays', 'lastActiveDate', 'completedCount',
-          'createdAt', 'updatedAt'
-        ]) &&
-        incoming().keys().hasOnly([
-          'uid', 'displayName', 'selectedGrade', 'xp',
-          'streakDays', 'lastActiveDate', 'completedCount',
-          'createdAt', 'updatedAt'
-        ]) &&
-        incoming().xp == 0 &&
-        incoming().completedCount == 0 &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().xp == 0
+        && incoming().completedCount == 0
+        && (!('primaryXp' in incoming()) || incoming().primaryXp == 0)
+        && (!('middleXp' in incoming()) || incoming().middleXp == 0)
+        && (!('highXp' in incoming()) || incoming().highXp == 0)
+        && (!('cefrXp' in incoming()) || incoming().cefrXp == 0)
+        && (!('englishXp' in incoming()) || incoming().englishXp == 0)
+        && (!('germanXp' in incoming()) || incoming().germanXp == 0)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
 
-      allow update: if isValidId(userId) &&
-        isOwner(userId) &&
-        isValidUserProfile(incoming(), userId) &&
-        incoming().uid == existing().uid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        (
-          incoming().diff(existing()).affectedKeys().hasOnly(['selectedGrade', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['xp', 'streakDays', 'lastActiveDate', 'completedCount', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+      allow update: if isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Allow grade/stage preference update
+          incoming().diff(existing()).affectedKeys().hasOnly(['selectedGrade', 'schoolStage', 'updatedAt'])
+          // Allow display name update
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          // Allow one-time onboarding role selection when role is not yet set
+          || (!('role' in existing())
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'schoolStage', 'selectedGrade', 'subjectBranch', 'updatedAt']))
+          // Allow XP & learning progress counters update
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'xp',
+            'streakDays',
+            'lastActiveDate',
+            'completedCount',
+            'primaryXp',
+            'middleXp',
+            'highXp',
+            'cefrXp',
+            'englishXp',
+            'germanXp',
+            'completedNodesCount',
+            'vocabMasteredCount',
+            'updatedAt'
+          ])
         );
 
       allow delete: if false;
 
-      // === Per-Unit Progress Subcollection (Master Gate: Parent Owner) ===
       match /progress/{unitKey} {
-        allow get: if isValidId(userId) &&
-          isValidId(unitKey) &&
-          isOwner(userId) &&
-          exists(/databases/$(database)/documents/users/$(userId));
+        allow get: if isOwner(userId) && isValidId(unitKey);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
 
-        allow list: if isOwner(userId) &&
-          resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(unitKey)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidUnitProgress(incoming(), userId, unitKey)
+          && incoming().updatedAt == request.time;
 
-        allow create: if isValidId(userId) &&
-          isValidId(unitKey) &&
-          isOwner(userId) &&
-          isValidUnitProgress(incoming(), request.auth.uid, unitKey) &&
-          incoming().keys().hasAll([
-            'uid', 'unitKey', 'grade', 'themeNumber',
-            'visualDone', 'listeningDone', 'readingDone',
-            'writingDone', 'speakingDone', 'bestScore',
-            'attempts', 'completed', 'updatedAt'
-          ]) &&
-          incoming().keys().hasOnly([
-            'uid', 'unitKey', 'grade', 'themeNumber',
-            'visualDone', 'listeningDone', 'readingDone',
-            'writingDone', 'speakingDone', 'bestScore',
-            'attempts', 'completed', 'updatedAt'
-          ]) &&
-          incoming().updatedAt == request.time &&
-          exists(/databases/$(database)/documents/users/$(userId));
-
-        allow update: if isValidId(userId) &&
-          isValidId(unitKey) &&
-          isOwner(userId) &&
-          isValidUnitProgress(incoming(), userId, unitKey) &&
-          incoming().uid == existing().uid &&
-          incoming().unitKey == existing().unitKey &&
-          incoming().grade == existing().grade &&
-          incoming().themeNumber == existing().themeNumber &&
-          incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'visualDone', 'listeningDone', 'readingDone',
-            'writingDone', 'speakingDone', 'bestScore',
-            'attempts', 'completed', 'updatedAt'
-          ]);
+        allow update: if isOwner(userId)
+          && isValidId(unitKey)
+          && isValidUnitProgress(incoming(), userId, unitKey)
+          && incoming().uid == existing().uid
+          && incoming().unitKey == existing().unitKey
+          && incoming().updatedAt == request.time;
 
         allow delete: if false;
       }
+
+      match /nodeProgress/{nodeId} {
+        allow get: if isOwner(userId) && isValidId(nodeId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(nodeId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidNodeProgress(incoming(), userId, nodeId)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isOwner(userId)
+          && isValidId(nodeId)
+          && isValidNodeProgress(incoming(), userId, nodeId)
+          && incoming().uid == existing().uid
+          && incoming().nodeId == existing().nodeId
+          && incoming().updatedAt == request.time;
+
+        allow delete: if false;
+      }
+
+      match /enrollments/{classId} {
+        allow get: if isOwner(userId) && isValidId(classId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(classId)
+          && isValidEnrollment(incoming(), userId, classId)
+          && exists(/databases/$(database)/documents/joinCodes/$(incoming().joinCode))
+          && incoming().enrolledAt == request.time;
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(classId);
+      }
     }
 
-    // === Publicly Readable, Admin-Writable Custom Exams ===
+    // =========================================================================
+    // Public Non-PII Leaderboard Projection
+    // =========================================================================
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if true;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // Exact-Lookup Classroom Join Codes (no list allowed)
+    // =========================================================================
+    match /joinCodes/{code} {
+      allow get: if isSignedIn() && isValidJoinCode(code);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isRoleTeacher()
+        && isValidJoinCode(code)
+        && isValidJoinCodeDoc(incoming(), code)
+        && incoming().teacherUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && (existing().teacherUid == request.auth.uid || isAdmin());
+    }
+
+    // =========================================================================
+    // Teacher-Owned Classrooms, Roster, Materials, Assignments & Submissions
+    // =========================================================================
+    match /classes/{classId} {
+      allow get: if isValidId(classId)
+        && (isTeacherOfClass(classId) || isClassMember(classId));
+      allow list: if isSignedIn()
+        && (resource.data.teacherUid == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn()
+        && isRoleTeacher()
+        && isValidId(classId)
+        && isValidClassroom(incoming(), classId)
+        && incoming().teacherUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isTeacherOfClass(classId)
+        && isValidClassroom(incoming(), classId)
+        && incoming().id == existing().id
+        && incoming().teacherUid == existing().teacherUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isSignedIn() && isTeacherOfClass(classId);
+
+      match /members/{studentUid} {
+        allow get: if isValidId(studentUid)
+          && (isOwner(studentUid) || isTeacherOfClass(classId));
+        allow list: if isTeacherOfClass(classId);
+
+        allow create: if isValidId(studentUid)
+          && isValidClassMember(incoming(), classId, studentUid)
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (isOwner(studentUid)
+              && exists(/databases/$(database)/documents/joinCodes/$(incoming().joinCode))
+              && get(/databases/$(database)/documents/joinCodes/$(incoming().joinCode)).data.classId == classId)
+            || isTeacherOfClass(classId)
+          );
+
+        allow update: if isValidId(studentUid)
+          && isValidClassMember(incoming(), classId, studentUid)
+          && incoming().uid == existing().uid
+          && incoming().classId == existing().classId
+          && incoming().joinCode == existing().joinCode
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && (
+            (isOwner(studentUid)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'gradeLevel', 'xp', 'completedAssignments', 'updatedAt']))
+            || isTeacherOfClass(classId)
+          );
+
+        allow delete: if isValidId(studentUid)
+          && (isOwner(studentUid) || isTeacherOfClass(classId));
+      }
+
+      match /materials/{materialId} {
+        allow get: if isValidId(materialId)
+          && (isTeacherOfClass(classId) || isClassMember(classId));
+        allow list: if isTeacherOfClass(classId) || isClassMember(classId);
+
+        allow create: if isTeacherOfClass(classId)
+          && isValidId(materialId)
+          && isValidClassMaterial(incoming(), classId, materialId)
+          && incoming().teacherUid == request.auth.uid
+          && incoming().createdAt == request.time;
+
+        allow update: if isTeacherOfClass(classId)
+          && isValidId(materialId)
+          && isValidClassMaterial(incoming(), classId, materialId)
+          && incoming().id == existing().id
+          && incoming().classId == existing().classId
+          && incoming().createdAt == existing().createdAt;
+
+        allow delete: if isTeacherOfClass(classId);
+      }
+
+      match /assignments/{assignmentId} {
+        allow get: if isValidId(assignmentId)
+          && (isTeacherOfClass(classId) || isClassMember(classId));
+        allow list: if isTeacherOfClass(classId) || isClassMember(classId);
+
+        allow create: if isTeacherOfClass(classId)
+          && isValidId(assignmentId)
+          && isValidClassAssignment(incoming(), classId, assignmentId)
+          && incoming().teacherUid == request.auth.uid
+          && incoming().createdAt == request.time;
+
+        allow update: if isTeacherOfClass(classId)
+          && isValidId(assignmentId)
+          && isValidClassAssignment(incoming(), classId, assignmentId)
+          && incoming().id == existing().id
+          && incoming().classId == existing().classId
+          && incoming().createdAt == existing().createdAt;
+
+        allow delete: if isTeacherOfClass(classId);
+
+        match /submissions/{studentUid} {
+          allow get: if isValidId(studentUid)
+            && (isOwner(studentUid) || isTeacherOfClass(classId));
+          allow list: if isTeacherOfClass(classId);
+
+          allow create: if isValidId(studentUid)
+            && isValidSubmission(incoming(), classId, assignmentId, studentUid)
+            && incoming().updatedAt == request.time
+            && ((isOwner(studentUid) && isClassMember(classId)) || isTeacherOfClass(classId));
+
+          allow update: if isValidId(studentUid)
+            && isValidSubmission(incoming(), classId, assignmentId, studentUid)
+            && incoming().studentUid == existing().studentUid
+            && incoming().classId == existing().classId
+            && incoming().assignmentId == existing().assignmentId
+            && incoming().updatedAt == request.time
+            && ((isOwner(studentUid) && isClassMember(classId)) || isTeacherOfClass(classId));
+
+          allow delete: if isTeacherOfClass(classId);
+        }
+      }
+    }
+
+    // =========================================================================
+    // Public Curated Content — Custom Written Exams (Admin write only)
+    // =========================================================================
     match /customExams/{examId} {
       allow get: if isValidId(examId);
       allow list: if true;
 
-      allow create: if isValidId(examId) &&
-        isAdmin() &&
-        isValidCustomExam(incoming(), examId) &&
-        incoming().authorUid == request.auth.uid &&
-        incoming().keys().hasAll([
-          'id', 'grade', 'term', 'scenario', 'title', 'subtitle',
-          'durationMinutes', 'outcomes', 'questionPrompt', 'sampleAnswer',
-          'updatedDateLabel', 'authorUid', 'createdAt', 'updatedAt'
-        ]) &&
-        incoming().keys().hasOnly([
-          'id', 'grade', 'term', 'scenario', 'title', 'subtitle',
-          'durationMinutes', 'outcomes', 'questionPrompt', 'sampleAnswer',
-          'updatedDateLabel', 'authorUid', 'createdAt', 'updatedAt'
-        ]) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+      allow create: if isAdmin()
+        && isValidId(examId)
+        && isValidCustomExam(incoming(), examId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
 
-      allow update: if isValidId(examId) &&
-        isAdmin() &&
-        isValidCustomExam(incoming(), examId) &&
-        incoming().id == existing().id &&
-        incoming().authorUid == existing().authorUid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'grade', 'term', 'scenario', 'title', 'subtitle',
-          'durationMinutes', 'outcomes', 'questionPrompt', 'sampleAnswer',
-          'updatedDateLabel', 'updatedAt'
-        ]);
+      allow update: if isAdmin()
+        && isValidId(examId)
+        && isValidCustomExam(incoming(), examId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
 
-      allow delete: if isValidId(examId) && isAdmin();
+      allow delete: if isAdmin();
     }
 
-    // === Publicly Readable, Admin-Writable Custom Worksheets ===
+    // =========================================================================
+    // Public Curated Content — Custom Worksheets (Admin write only)
+    // =========================================================================
     match /customWorksheets/{worksheetId} {
       allow get: if isValidId(worksheetId);
       allow list: if true;
 
-      allow create: if isValidId(worksheetId) &&
-        isAdmin() &&
-        isValidCustomWorksheet(incoming(), worksheetId) &&
-        incoming().authorUid == request.auth.uid &&
-        incoming().keys().hasAll([
-          'id', 'grade', 'themeNumber', 'title', 'summary',
-          'skillFocus', 'updatedDateLabel', 'authorUid', 'createdAt', 'updatedAt'
-        ]) &&
-        incoming().keys().hasOnly([
-          'id', 'grade', 'themeNumber', 'title', 'summary',
-          'skillFocus', 'updatedDateLabel', 'authorUid', 'createdAt', 'updatedAt'
-        ]) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+      allow create: if isAdmin()
+        && isValidId(worksheetId)
+        && isValidCustomWorksheet(incoming(), worksheetId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
 
-      allow update: if isValidId(worksheetId) &&
-        isAdmin() &&
-        isValidCustomWorksheet(incoming(), worksheetId) &&
-        incoming().id == existing().id &&
-        incoming().authorUid == existing().authorUid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'grade', 'themeNumber', 'title', 'summary',
-          'skillFocus', 'updatedDateLabel', 'updatedAt'
-        ]);
+      allow update: if isAdmin()
+        && isValidId(worksheetId)
+        && isValidCustomWorksheet(incoming(), worksheetId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
 
-      allow delete: if isValidId(worksheetId) && isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // Default Deny
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
