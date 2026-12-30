@@ -291,26 +291,27 @@ export function getCefrGroups(
         },
         {
           titleTr: 'Tema 3: Diyalog, Okuma & Kupa Finali',
-          subtitleTr: 'Gerçek hayat pratiği ve grup bitirme sınavı',
+          subtitleTr: 'Gerçek hayat pratiği ve UNIT bitirme sınavı',
           specs: [
             { kind: 'reading', labelTr: 'Kısa Okuma', subtitleTr: 'Metni oku & anla', xp: 25, offset: 12 },
             { kind: 'speaking', labelTr: 'Diyalog', subtitleTr: 'Doğal yanıtı seç', xp: 25, offset: 14 },
             { kind: 'marathon', labelTr: 'Hızlı Tekrar', subtitleTr: 'Karışık pekiştirme turu', xp: 25, offset: 16 },
-            { kind: 'trophy', labelTr: 'Grup Kupası', subtitleTr: 'Grubu tamamla & taç al', xp: 50, offset: 0 },
+            { kind: 'trophy', labelTr: 'UNIT Kupası', subtitleTr: 'UNIT finalini tamamla & taç al', xp: 50, offset: 0 },
           ],
         },
       ];
 
       themeDefs.forEach((tDef, tIdx) => {
         const circles: CefrCircleNode[] = tDef.specs.map((spec) => {
+          const partNo = circleOrder++;
           const node: CefrCircleNode = {
-            id: `${groupId}-c${circleOrder}`,
+            id: `${groupId}-c${partNo}`,
             groupId,
-            order: circleOrder++,
+            order: partNo,
             themeIndex: tIdx,
             kind: spec.kind,
-            labelTr: spec.labelTr,
-            subtitleTr: spec.subtitleTr,
+            labelTr: `PART ${partNo}`,
+            subtitleTr: `${spec.labelTr} · ${spec.subtitleTr}`,
             xpReward: spec.xp,
             vocabOffset: spec.offset,
             unit: primary,
@@ -356,14 +357,14 @@ export function getCefrGroups(
           ],
         },
         {
-          titleTr: `Tema 3: Karışık Okuma & Grup Kupası`,
+          titleTr: `Tema 3: Karışık Okuma & UNIT Kupası`,
           subtitleTr: 'Her iki temayı birleştirip ustalaş',
           unit: primary,
           specs: [
             { kind: 'reading' as CircleKind, labelTr: 'Okuma 1', subtitleTr: primary.titleTr, xp: 25, offset: 10 },
             { kind: 'reading' as CircleKind, labelTr: 'Okuma 2', subtitleTr: secondary.titleTr, xp: 25, offset: 10, altUnit: secondary },
             { kind: 'marathon' as CircleKind, labelTr: 'Sözcük Maratonu', subtitleTr: 'Karışık hız turu', xp: 30, offset: 14 },
-            { kind: 'trophy' as CircleKind, labelTr: 'Grup Kupası', subtitleTr: 'Büyük final sınavı', xp: 60, offset: 0 },
+            { kind: 'trophy' as CircleKind, labelTr: 'UNIT Kupası', subtitleTr: 'Büyük final sınavı', xp: 60, offset: 0 },
           ],
         },
       ];
@@ -371,14 +372,15 @@ export function getCefrGroups(
       combinedDefs.forEach((tDef, tIdx) => {
         const circles: CefrCircleNode[] = tDef.specs.map((spec) => {
           const targetUnit = 'altUnit' in spec && spec.altUnit ? spec.altUnit : tDef.unit;
+          const partNo = circleOrder++;
           const node: CefrCircleNode = {
-            id: `${groupId}-c${circleOrder}`,
+            id: `${groupId}-c${partNo}`,
             groupId,
-            order: circleOrder++,
+            order: partNo,
             themeIndex: tIdx,
             kind: spec.kind,
-            labelTr: spec.labelTr,
-            subtitleTr: spec.subtitleTr,
+            labelTr: `PART ${partNo}`,
+            subtitleTr: `${spec.labelTr} · ${spec.subtitleTr}`,
             xpReward: spec.xp,
             vocabOffset: spec.offset,
             unit: targetUnit,

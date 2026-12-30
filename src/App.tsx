@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { AppView, CurriculumUnit, GradeLevel, TrackLang } from './types';
+import type { AppView, CurriculumUnit, GradeLevel, TrackLang, UserRole } from './types';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import Footer from './components/Footer';
-import { AuthModal } from './components/AuthModal';
+import { AuthModal, type AuthModalMode } from './components/AuthModal';
 import { HomePage } from './components/HomePage';
 import { UnitsPage } from './components/UnitsPage';
 import { InteractiveLesson } from './components/InteractiveLesson';
@@ -29,6 +29,7 @@ function AppShell() {
   const [activeUnit, setActiveUnit] = useState<CurriculumUnit | null>(null);
   const [pendingUnit, setPendingUnit] = useState<CurriculumUnit | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthModalMode>('login');
   const [authReason, setAuthReason] = useState<string | undefined>(undefined);
 
   useEffect(() => {
@@ -54,8 +55,9 @@ function AppShell() {
     }
   };
 
-  const openAuth = (reason?: string) => {
+  const openAuth = (reason?: string, mode: AuthModalMode = 'login') => {
     setAuthReason(reason);
+    setAuthMode(mode);
     setAuthModalOpen(true);
   };
 
@@ -63,7 +65,7 @@ function AppShell() {
     if (!user) {
       setPendingUnit(unit);
       openAuth(
-        `"${unit.titleEn}" interaktif dersine başlamak ve ilerlemeni kaydetmek için Google hesabınla ücretsiz giriş yap.`
+        `"${unit.titleEn}" interaktif dersine başlamak ve ilerlemeni kaydetmek için giriş yap veya üye ol.`
       );
       return;
     }
@@ -72,7 +74,7 @@ function AppShell() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleAuthSuccess = (signedInRole?: 'student' | 'teacher') => {
+  const handleAuthSuccess = (signedInRole?: UserRole) => {
     if (pendingUnit) {
       setActiveUnit(pendingUnit);
       setPendingUnit(null);
@@ -118,7 +120,8 @@ function AppShell() {
       <Header
         currentView={view}
         onNavigate={navigate}
-        onOpenAuth={() => openAuth()}
+        onOpenAuth={() => openAuth(undefined, 'login')}
+        onOpenSignup={() => openAuth(undefined, 'signup')}
       />
 
       <main className="flex-1">
@@ -227,6 +230,7 @@ function AppShell() {
 
       <AuthModal
         open={authModalOpen || needsOnboarding}
+        initialMode={authMode}
         onboardingMode={needsOnboarding}
         reasonText={authReason}
         onClose={() => {

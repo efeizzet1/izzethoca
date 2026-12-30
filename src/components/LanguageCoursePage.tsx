@@ -301,7 +301,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
   const handleSelectCircle = (group: CefrGroup, circle: CefrCircleNode, idx: number) => {
     if (!isCircleUnlocked(group, idx)) {
       setLockedShakeId(circle.id);
-      showTempToast('Önce bir önceki yuvarlak dersi tamamlamalısın!');
+      showTempToast('Önce bir önceki PART dersini tamamlamalısın!');
       setTimeout(() => setLockedShakeId(null), 420);
       return;
     }
@@ -342,7 +342,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                     {langLabel} Öğrenme Ağaçları
                   </h1>
                   <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                    Adım adım ilerleyen yuvarlak ders daireleriyle kelimeleri tek tek tanı, dinle, eşleştir ve cümle kur. Bir daire bittikçe bir sonrakinin kilidi açılır!
+                    Adım adım ilerleyen UNIT ve PART dersleriyle kelimeleri tek tek tanı, dinle, eşleştir ve cümle kur. Bir PART bittikçe bir sonrakinin kilidi açılır!
                   </p>
                 </div>
 
@@ -351,13 +351,13 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                     <p className="text-2xl font-extrabold text-[#065666] tabular-nums">
                       {langTotals.totalGroups}
                     </p>
-                    <p className="text-xs text-[#065666] font-semibold">Grup</p>
+                    <p className="text-xs text-[#065666] font-semibold">UNIT</p>
                   </div>
                   <div className="rounded-2xl bg-emerald-50 px-4 py-3 text-center min-w-[104px]">
                     <p className="text-2xl font-extrabold text-emerald-700 tabular-nums">
                       {langTotals.totalCircles}
                     </p>
-                    <p className="text-xs text-emerald-700 font-semibold">Yuvarlak Ders</p>
+                    <p className="text-xs text-emerald-700 font-semibold">PART</p>
                   </div>
                   <div className="rounded-2xl bg-amber-50 px-4 py-3 text-center min-w-[104px]">
                     <p className="text-2xl font-extrabold text-amber-700 tabular-nums">
@@ -414,7 +414,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
 
                         <div className="mt-5 pt-3 border-t border-slate-200/70 space-y-2">
                           <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                            <span>{stats.groupCount} Grup · {stats.totalCircles} Daire</span>
+                            <span>{stats.groupCount} UNIT · {stats.totalCircles} PART</span>
                             <span className="tabular-nums text-[#065666]">%{pct}</span>
                           </div>
                           <div className="h-2.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
@@ -484,17 +484,17 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                   <p className="text-xs font-extrabold uppercase tracking-wider text-[#065666]">
-                    {langLabel} · {selectedLevelId} Seviyesi · {levelGroups.length} Grup
+                    {langLabel} · {selectedLevelId} Seviyesi · {levelGroups.length} UNIT
                   </p>
                   <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">
-                    {selectedLevelId} Tema Grupları ({levelGroups.length} Ünite)
+                    {selectedLevelId} — UNIT 1–{levelGroups.length}
                   </h1>
                   <p className="text-sm text-slate-600 mt-1">
-                    Bir gruba gir ve içindeki yuvarlak ders dairelerini sırayla tamamla. ·{' '}
+                    Bir UNIT seç ve içindeki PART derslerini sırayla tamamla. ·{' '}
                     <strong className="text-[#065666] tabular-nums">
                       {levelDoneCircles}/{levelTotalCircles}
                     </strong>{' '}
-                    daire tamamlandı
+                    PART tamamlandı
                   </p>
                 </div>
 
@@ -535,7 +535,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                       <div className={`px-5 py-3.5 ${style.banner} flex items-center justify-between gap-2`}>
                         <div className="min-w-0">
                           <span className="text-[11px] font-extrabold uppercase tracking-wider text-white/90">
-                            {selectedLevelId} · Grup {group.groupNumber}
+                            {selectedLevelId} · UNIT {group.groupNumber}
                           </span>
                           <h2 className="font-display font-extrabold text-base text-white truncate">
                             {group.titleTr}
@@ -588,7 +588,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between text-xs font-bold">
                             <span className={style.text}>
-                              {group.themes.length} Tema · {total} Yuvarlak Ders
+                              {group.themes.length} Tema · {total} PART
                             </span>
                             <span className="text-slate-600 tabular-nums">
                               {done}/{total} {earnedXp > 0 ? `· +${earnedXp} XP` : ''}
@@ -616,10 +616,10 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                     </h3>
                   </div>
                   <ul className="text-xs text-slate-600 space-y-2 leading-relaxed">
-                    <li>1. İstediğin <strong>grubu</strong> seç ({levelGroups.length} grup hazır).</li>
-                    <li>2. Grup içindeki <strong>yuvarlak ders dairelerine</strong> sırayla tıkla.</li>
-                    <li>3. Her dairede kelimeler tek tek öğretilir, sesli dinleme, eşleştirme ve cümle kurma çözülür.</li>
-                    <li>4. Bir daire bitince bir sonraki açılır ve <strong>XP</strong> kazanırsın!</li>
+                    <li>1. İstediğin <strong>UNIT</strong>&apos;i seç ({levelGroups.length} UNIT hazır).</li>
+                    <li>2. UNIT içindeki <strong>PART</strong> derslerine sırayla tıkla.</li>
+                    <li>3. Her PART&apos;ta kelimeler tek tek öğretilir, sesli dinleme, eşleştirme ve cümle kurma çözülür.</li>
+                    <li>4. Bir PART bitince bir sonraki açılır ve <strong>XP</strong> kazanırsın!</li>
                   </ul>
                 </div>
 
@@ -663,7 +663,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-bold cursor-pointer"
                         >
                           <ArrowLeft className="w-4 h-4" />
-                          {selectedLevelId} Gruplarına Dön
+                          {selectedLevelId} UNIT Listesine Dön
                         </button>
 
                         <button
@@ -677,10 +677,10 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                       </div>
 
                       <p className="text-xs font-extrabold uppercase tracking-wider text-white/90">
-                        {langLabel} · {selectedLevelId} · Grup {activeGroup.groupNumber} / {levelGroups.length}
+                        {langLabel} · {selectedLevelId} · UNIT {activeGroup.groupNumber} / {levelGroups.length}
                       </p>
                       <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
-                        {activeGroup.titleTr}
+                        UNIT {activeGroup.groupNumber}: {activeGroup.titleTr}
                       </h1>
                       <p className="text-sm text-white/90 mt-1">
                         {activeGroup.subtitleTr}
@@ -694,7 +694,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                           />
                         </div>
                         <span className="text-xs font-extrabold text-white tabular-nums shrink-0">
-                          {gDone} / {gTotal} Daire
+                          {gDone} / {gTotal} PART
                         </span>
                       </div>
                     </div>
@@ -705,7 +705,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                     <div className="space-y-4">
                       <div className="flex items-center justify-between bg-white border border-slate-200 rounded-2xl p-4">
                         <p className="text-sm font-bold text-slate-700">
-                          Bu grubun tüm sözcük havuzu (isteğe bağlı tekrar alanı).
+                          Bu UNIT&apos;in tüm sözcük havuzu (isteğe bağlı tekrar alanı).
                         </p>
                         <button
                           type="button"
@@ -900,7 +900,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                           </section>
                         ))}
 
-                        {/* Prev / Next Group Navigation */}
+                        {/* Prev / Next UNIT Navigation */}
                         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                           {prevGroup ? (
                             <button
@@ -912,7 +912,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                               className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white border border-slate-200 hover:border-[#065666] text-sm font-bold text-slate-800 cursor-pointer"
                             >
                               <ArrowLeft className="w-4 h-4" />
-                              Grup {prevGroup.groupNumber}: {prevGroup.titleTr}
+                              UNIT {prevGroup.groupNumber}: {prevGroup.titleTr}
                             </button>
                           ) : (
                             <div />
@@ -926,7 +926,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                               }}
                               className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-[#065666] hover:bg-[#04414D] text-white text-sm font-bold cursor-pointer"
                             >
-                              Grup {nextGroup.groupNumber}: {nextGroup.titleTr}
+                              UNIT {nextGroup.groupNumber}: {nextGroup.titleTr}
                               <ArrowRight className="w-4 h-4" />
                             </button>
                           )}
@@ -936,7 +936,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                       <aside className="xl:col-span-4 space-y-6">
                         <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs space-y-3">
                           <h3 className="font-display font-extrabold text-slate-900">
-                            Grup {activeGroup.groupNumber} Özeti
+                            UNIT {activeGroup.groupNumber} Özeti
                           </h3>
                           <div className="grid grid-cols-2 gap-3 text-center">
                             <div className={`p-3 rounded-2xl ${gStyle.softBg}`}>
@@ -957,7 +957,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                             </div>
                           </div>
                           <p className="text-xs text-slate-600 leading-relaxed">
-                            Her yuvarlak daireye tıkladığında kelimeler tek tek karşına çıkar; sesli dinleme, eşleştirme, cümle kurma ve mini diyalogla tamamlayıp bir sonraki daireyi açarsın.
+                            Her PART&apos;a tıkladığında kelimeler tek tek karşına çıkar; sesli dinleme, eşleştirme, cümle kurma ve mini diyalogla tamamlayıp bir sonraki PART&apos;ı açarsın.
                           </p>
                         </div>
 

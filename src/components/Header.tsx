@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogIn, Menu, Sparkles, User as UserIcon, X } from 'lucide-react';
+import { ChevronDown, LogIn, Menu, Sparkles, User as UserIcon, UserPlus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { AppView } from '../types';
 
@@ -7,6 +7,7 @@ interface HeaderProps {
   currentView: AppView;
   onNavigate: (view: AppView) => void;
   onOpenAuth: () => void;
+  onOpenSignup: () => void;
 }
 
 const PRIMARY_NAV: { view: AppView; label: string }[] = [
@@ -31,6 +32,7 @@ export const Header: React.FC<HeaderProps> = ({
   currentView,
   onNavigate,
   onOpenAuth,
+  onOpenSignup,
 }) => {
   const { user, profile, isTeacher } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -171,13 +173,22 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </button>
           ) : (
-            <button
-              onClick={onOpenAuth}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs xl:text-sm font-semibold bg-[#065666] text-white hover:bg-[#04414D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>Giriş Yap</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={onOpenAuth}
+                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold bg-[#065666] text-white hover:bg-[#04414D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5 shrink-0" />
+                <span>Giriş Yap</span>
+              </button>
+              <button
+                onClick={onOpenSignup}
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold bg-white text-[#065666] border border-[#065666]/40 hover:bg-[#E0F2F4] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                <span>Üye Ol</span>
+              </button>
+            </div>
           )}
 
           <button
@@ -260,6 +271,30 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             );
           })}
+          {!user && (
+            <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 mt-2 sm:hidden">
+              <button
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenAuth();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-sm font-bold bg-[#065666] text-white"
+              >
+                <LogIn className="w-4 h-4" />
+                Giriş Yap
+              </button>
+              <button
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenSignup();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-sm font-bold bg-white text-[#065666] border border-[#065666]/40"
+              >
+                <UserPlus className="w-4 h-4" />
+                Üye Ol
+              </button>
+            </div>
+          )}
         </div>
       )}
     </header>

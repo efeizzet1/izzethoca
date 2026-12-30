@@ -356,10 +356,10 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
                 {circle.level} · {circle.labelTr}
               </p>
               <h2 className="font-display text-3xl font-extrabold text-slate-900 mt-1">
-                Tebrikler! Daire Tamamlandı
+                Tebrikler! {circle.labelTr} Tamamlandı
               </h2>
               <p className="text-sm text-slate-600 mt-1">
-                Bir sonraki yuvarlak dersin kilidi açıldı.
+                Bir sonraki PART&apos;ın kilidi açıldı.
               </p>
             </div>
 
@@ -413,7 +413,7 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
                   onClick={onNextCircle}
                   className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-emerald-500 border-b-4 border-emerald-700 text-white font-extrabold hover:bg-emerald-600 cursor-pointer"
                 >
-                  Sonraki Daireye Geç
+                  Sonraki PART&apos;a Geç
                   <ArrowRight className="w-5 h-5" />
                 </button>
               ) : (

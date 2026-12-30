@@ -1,6 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   updateProfile,
@@ -41,6 +45,18 @@ export interface SignupOptions {
   selectedGrade: GradeLevel;
   subjectBranch?: string;
   displayName?: string;
+  fullName?: string;
+  age?: number;
+}
+
+export interface EmailSignupInput extends SignupOptions {
+  email: string;
+  password: string;
+}
+
+export interface EmailLoginInput {
+  email: string;
+  password: string;
 }
 
 interface AwardXpInput {
@@ -70,9 +86,15 @@ interface AuthContextValue {
   isAdmin: boolean;
   isTeacher: boolean;
   needsOnboarding: boolean;
+  needsEmailVerification: boolean;
   authError: string | null;
   clearAuthError: () => void;
   signInWithGoogle: (options?: SignupOptions) => Promise<boolean>;
+  signInWithEmail: (input: EmailLoginInput) => Promise<{ ok: boolean; unverified?: boolean; role?: UserRole }>;
+  signUpWithEmail: (input: EmailSignupInput) => Promise<{ ok: boolean; verificationSent?: boolean }>;
+  resendVerificationEmail: () => Promise<{ ok: boolean; message: string }>;
+  checkEmailVerified: () => Promise<boolean>;
+  sendPasswordReset: (email: string) => Promise<{ ok: boolean; message: string }>;
   signOutUser: () => Promise<void>;
   completeOnboarding: (options: SignupOptions) => Promise<boolean>;
   updateDisplayName: (newName: string) => Promise<{ ok: boolean; error?: string }>;
@@ -153,7 +175,33 @@ const sanitizeDisplayName = (raw?: string | null): string => {
   return raw.replace(/\s+/g, ' ').trim().slice(0, 80);
 };
 
-const mapAuthErrorMessage = (code?: string): string => {
+const sanitizeAge = (raw?: number | null): number | undefined => {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  const n = Math.round(raw);
+  if (n < 5 || n > 120) return undefined;
+  return n;
+};
+
+const getPublicDisplayName = (p: UserProfile): string => {
+  if (p.fullName && p.fullName.trim().length >= 2) {
+    return p.fullName.trim().slice(0, 80);
+  }
+  const raw = (p.displayName || '').trim();
+  // Never expose raw email addresses on the public leaderboard
+  if (raw.includes('@')) {
+    const prefix = raw.split('@')[0]?.trim();
+    if (prefix && prefix.length >= 2) return prefix.slice(0, 80);
+  }
+  if (raw.length >= 1) return raw.slice(0, 80);
+  return p.role === 'teacher' ? 'Öğretmen' : p.role === 'member' ? 'Üye' : 'Öğrenci';
+};
+
+const normalizeRole = (role: unknown): UserRole | undefined => {
+  if (role === 'student' || role === 'teacher' || role === 'member') return role;
+  return undefined;
+};
+
+const mapAuthErrorMessage = (code?: string, context: 'google' | 'email' = 'google'): string => {
   const host = typeof window !== 'undefined' ? window.location.hostname : '';
   switch (code) {
     case 'auth/popup-blocked':
@@ -163,15 +211,33 @@ const mapAuthErrorMessage = (code?: string): string => {
     case 'auth/unauthorized-domain':
       return `Bu alan adı (${host}) Google girişi için yetkilendirilmemiş. Firebase Console > Authentication > Settings > Authorized domains listesine "${host}" adresini ekleyin.`;
     case 'auth/operation-not-allowed':
-      return 'Google ile giriş yöntemi Firebase projesinde etkin değil. Firebase Console üzerinden etkinleştirilmelidir.';
+      return context === 'email'
+        ? 'E-posta ve şifre ile giriş yöntemi Firebase projesinde henüz etkin değil. Lütfen Firebase Console > Authentication > Sign-in method bölümünden Email/Password seçeneğini etkinleştirin.'
+        : 'Google ile giriş yöntemi Firebase projesinde etkin değil. Firebase Console üzerinden etkinleştirilmelidir.';
+    case 'auth/email-already-in-use':
+      return 'Bu e-posta adresi ile zaten bir hesap var. Lütfen Giriş Yap sekmesini kullanın.';
+    case 'auth/invalid-email':
+      return 'Geçerli bir e-posta adresi girin.';
+    case 'auth/weak-password':
+      return 'Şifreniz en az 8 karakterden oluşmalıdır.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'E-posta adresi veya şifre hatalı. Lütfen kontrol edip tekrar deneyin.';
+    case 'auth/user-disabled':
+      return 'Bu hesap devre dışı bırakılmış.';
+    case 'auth/too-many-requests':
+      return 'Çok fazla deneme yapıldı. Lütfen birkaç dakika sonra tekrar deneyin.';
     case 'auth/invalid-api-key':
       return 'Firebase API anahtarı geçersiz görünüyor. Proje yapılandırmasını kontrol edin.';
     case 'auth/internal-error':
-      return 'Google giriş penceresi başlatılamadı. Tarayıcı eklentilerini veya üçüncü taraf çerez ayarlarını kontrol edip tekrar deneyin.';
+      return 'Kimlik doğrulama penceresi başlatılamadı. Tarayıcı ayarlarını kontrol edip tekrar deneyin.';
     case 'auth/network-request-failed':
       return 'İnternet bağlantısı sağlanamadı. Bağlantınızı kontrol edip tekrar deneyin.';
     default:
-      return 'Google ile giriş yapılamadı. Lütfen tekrar deneyin.';
+      return context === 'email'
+        ? 'İşlem tamamlanamadı. Bilgilerinizi kontrol edip tekrar deneyin.'
+        : 'Google ile giriş yapılamadı. Lütfen tekrar deneyin.';
   }
 };
 
@@ -202,13 +268,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [user, profile]
   );
 
+  const needsEmailVerification = useMemo(() => {
+    if (!user || user.emailVerified) return false;
+    return user.providerData.some((p) => p.providerId === 'password');
+  }, [user]);
+
   const syncLeaderboard = useCallback(async (uid: string, p: UserProfile) => {
     const lbRef = doc(db, 'leaderboard', uid);
+    const safeRole: UserRole = normalizeRole(p.role) || 'student';
     try {
       await setDoc(lbRef, {
         uid,
-        displayName: (p.displayName || 'Öğrenci').slice(0, 80),
-        role: p.role === 'teacher' ? 'teacher' : 'student',
+        displayName: getPublicDisplayName(p),
+        role: safeRole,
         schoolStage: p.schoolStage || stageFromGrade(p.selectedGrade || 5),
         selectedGrade: p.selectedGrade || 5,
         xp: clampInt(p.xp),
@@ -229,6 +301,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const syncEnrolledClassMembers = useCallback(async (uid: string, p: UserProfile) => {
+    const memberLabel =
+      p.fullName && p.fullName.trim().length >= 2
+        ? p.fullName.trim().slice(0, 80)
+        : (p.displayName || 'Öğrenci').slice(0, 80);
     try {
       const enrollSnap = await getDocs(collection(db, 'users', uid, 'enrollments'));
       const tasks: Promise<unknown>[] = [];
@@ -237,7 +313,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const memberRef = doc(db, 'classes', classId, 'members', uid);
         tasks.push(
           updateDoc(memberRef, {
-            displayName: (p.displayName || 'Öğrenci').slice(0, 80),
+            displayName: memberLabel,
             gradeLevel: p.selectedGrade || 5,
             xp: clampInt(p.xp),
             updatedAt: serverTimestamp(),
@@ -307,7 +383,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       streakDays: clampInt(data.streakDays, 0, 3650),
       lastActiveDate: String(data.lastActiveDate || getTodayIso()),
       completedCount: clampInt(data.completedCount, 0, 500),
-      role: data.role === 'teacher' || data.role === 'student' ? data.role : undefined,
+      role: normalizeRole(data.role),
+      fullName: typeof data.fullName === 'string' && data.fullName.trim() ? data.fullName.trim().slice(0, 80) : undefined,
+      age: typeof data.age === 'number' && Number.isFinite(data.age) ? Math.round(data.age) : undefined,
       schoolStage:
         data.schoolStage === 'primary' ||
         data.schoolStage === 'middle' ||
@@ -340,16 +418,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const pending = pendingSignupRef.current;
         try {
           const snap = await getDoc(userRef);
+          const emailAsUsername = sanitizeDisplayName(firebaseUser.email);
           const requestedName = sanitizeDisplayName(pending?.displayName);
+          const requestedFullName = sanitizeDisplayName(pending?.fullName);
+          const requestedAge = sanitizeAge(pending?.age);
+          // Username defaults automatically to the user's email address
           const fallbackName =
+            emailAsUsername ||
             sanitizeDisplayName(firebaseUser.displayName) ||
-            sanitizeDisplayName(firebaseUser.email?.split('@')[0]) ||
-            'Öğrenci';
+            'Kullanıcı';
           const safeName = requestedName.length >= 2 ? requestedName : fallbackName;
 
           if (!snap.exists()) {
-            const initialRole: UserRole = pending?.role || 'student';
-            const initialGrade: GradeLevel = pending?.selectedGrade || 5;
+            const initialRole: UserRole = normalizeRole(pending?.role) || 'student';
+            const initialGrade: GradeLevel = pending?.selectedGrade || 6;
             const initialStage: SchoolStage = pending?.schoolStage || stageFromGrade(initialGrade);
             const today = getTodayIso();
 
@@ -374,12 +456,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             };
+            if (requestedFullName.length >= 2) {
+              createPayload.fullName = requestedFullName;
+            }
+            if (requestedAge !== undefined) {
+              createPayload.age = requestedAge;
+            }
             if (pending?.subjectBranch) {
               createPayload.subjectBranch = pending.subjectBranch.slice(0, 60);
             }
 
             await setDoc(userRef, createPayload);
-            if (requestedName.length >= 2 && firebaseUser.displayName !== safeName) {
+            if (firebaseUser.displayName !== safeName) {
               updateProfile(firebaseUser, { displayName: safeName }).catch(() => undefined);
             }
             const newProfile: UserProfile = {
@@ -387,6 +475,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               displayName: safeName,
               selectedGrade: initialGrade,
               role: initialRole,
+              fullName: requestedFullName.length >= 2 ? requestedFullName : undefined,
+              age: requestedAge,
               schoolStage: initialStage,
               subjectBranch: pending?.subjectBranch?.slice(0, 60),
               xp: 0,
@@ -406,7 +496,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             await syncLeaderboard(firebaseUser.uid, newProfile);
           } else {
             const loaded = mapDocToProfile(snap.data() as Record<string, unknown>, fallbackName);
-            let nameChanged = false;
+            let metaChanged = false;
 
             if (!loaded.role && pending) {
               const updatePayload: Record<string, unknown> = {
@@ -418,6 +508,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               if (pending.subjectBranch) {
                 updatePayload.subjectBranch = pending.subjectBranch.slice(0, 60);
               }
+              if (requestedFullName.length >= 2) {
+                updatePayload.fullName = requestedFullName;
+              }
+              if (requestedAge !== undefined) {
+                updatePayload.age = requestedAge;
+              }
               await updateDoc(userRef, updatePayload);
               loaded.role = pending.role;
               loaded.schoolStage = pending.schoolStage;
@@ -425,6 +521,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               if (pending.subjectBranch) {
                 loaded.subjectBranch = pending.subjectBranch.slice(0, 60);
               }
+              if (requestedFullName.length >= 2) {
+                loaded.fullName = requestedFullName;
+                metaChanged = true;
+              }
+              if (requestedAge !== undefined) {
+                loaded.age = requestedAge;
+              }
+            } else if (pending && (requestedFullName.length >= 2 || requestedAge !== undefined)) {
+              const personalPayload: Record<string, unknown> = {
+                updatedAt: serverTimestamp(),
+              };
+              if (requestedFullName.length >= 2) {
+                personalPayload.fullName = requestedFullName;
+                loaded.fullName = requestedFullName;
+                metaChanged = true;
+              }
+              if (requestedAge !== undefined) {
+                personalPayload.age = requestedAge;
+                loaded.age = requestedAge;
+              }
+              await updateDoc(userRef, personalPayload);
             }
 
             if (requestedName.length >= 2 && requestedName !== loaded.displayName) {
@@ -434,14 +551,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               });
               updateProfile(firebaseUser, { displayName: requestedName }).catch(() => undefined);
               loaded.displayName = requestedName;
-              nameChanged = true;
+              metaChanged = true;
             }
 
             setProfile(loaded);
             if (loaded.role) {
               await syncLeaderboard(firebaseUser.uid, loaded);
             }
-            if (nameChanged) {
+            if (metaChanged) {
               await syncEnrolledClassMembers(firebaseUser.uid, loaded);
             }
           }
@@ -480,6 +597,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthError(null);
       if (options) {
         const cleanName = sanitizeDisplayName(options.displayName);
+        const cleanFullName = sanitizeDisplayName(options.fullName);
+        const cleanAge = sanitizeAge(options.age);
         if (options.displayName && options.displayName.trim().length > 0 && cleanName.length < 2) {
           setAuthError('Kullanıcı adı en az 2 karakter olmalıdır.');
           return false;
@@ -487,6 +606,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         pendingSignupRef.current = {
           ...options,
           displayName: cleanName || undefined,
+          fullName: cleanFullName || undefined,
+          age: cleanAge,
         };
       }
       try {
@@ -501,13 +622,151 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (errObj?.code === 'auth/popup-closed-by-user') {
           return false;
         }
-        setAuthError(mapAuthErrorMessage(errObj?.code));
+        setAuthError(mapAuthErrorMessage(errObj?.code, 'google'));
         console.error('Google sign-in error:', errObj?.code, errObj?.message);
         return false;
       }
     },
     [ensureProfile]
   );
+
+  const signUpWithEmail = useCallback(
+    async (input: EmailSignupInput): Promise<{ ok: boolean; verificationSent?: boolean }> => {
+      setAuthError(null);
+      const email = input.email.trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        setAuthError('Geçerli bir e-posta adresi girin.');
+        return { ok: false };
+      }
+      if (!input.password || input.password.length < 8) {
+        setAuthError('Şifreniz en az 8 karakterden oluşmalıdır.');
+        return { ok: false };
+      }
+      const cleanFullName = sanitizeDisplayName(input.fullName);
+      const cleanAge = sanitizeAge(input.age);
+      if (input.role === 'student') {
+        if (cleanFullName.length < 2) {
+          setAuthError('Öğrenci üyeliği için ad soyad bilgisi zorunludur.');
+          return { ok: false };
+        }
+        if (cleanAge === undefined) {
+          setAuthError('Öğrenci üyeliği için geçerli bir yaş (5–120) girilmelidir.');
+          return { ok: false };
+        }
+      }
+
+      pendingSignupRef.current = {
+        role: input.role,
+        schoolStage: input.schoolStage,
+        selectedGrade: input.selectedGrade,
+        subjectBranch: input.subjectBranch,
+        // Username automatically equals the user's email address
+        displayName: email,
+        fullName: cleanFullName || undefined,
+        age: cleanAge,
+      };
+
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email, input.password);
+        let verificationSent = false;
+        try {
+          await sendEmailVerification(cred.user);
+          verificationSent = true;
+        } catch (verifyErr) {
+          console.error('sendEmailVerification error:', verifyErr);
+        }
+        await ensureProfile(cred.user);
+        return { ok: true, verificationSent };
+      } catch (error: unknown) {
+        pendingSignupRef.current = null;
+        const errObj = error as { code?: string; message?: string };
+        setAuthError(mapAuthErrorMessage(errObj?.code, 'email'));
+        console.error('Email sign-up error:', errObj?.code, errObj?.message);
+        return { ok: false };
+      }
+    },
+    [ensureProfile]
+  );
+
+  const signInWithEmail = useCallback(
+    async (input: EmailLoginInput): Promise<{ ok: boolean; unverified?: boolean; role?: UserRole }> => {
+      setAuthError(null);
+      const email = input.email.trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        setAuthError('Geçerli bir e-posta adresi girin.');
+        return { ok: false };
+      }
+      if (!input.password || input.password.length < 8) {
+        setAuthError('Şifreniz en az 8 karakterden oluşmalıdır.');
+        return { ok: false };
+      }
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, input.password);
+        await ensureProfile(cred.user);
+        let resolvedRole: UserRole | undefined;
+        try {
+          const snap = await getDoc(doc(db, 'users', cred.user.uid));
+          if (snap.exists()) {
+            resolvedRole = normalizeRole(snap.data().role);
+          }
+        } catch {
+          // non-fatal
+        }
+        const unverified = !cred.user.emailVerified && cred.user.providerData.some((p) => p.providerId === 'password');
+        return { ok: true, unverified, role: resolvedRole };
+      } catch (error: unknown) {
+        const errObj = error as { code?: string; message?: string };
+        setAuthError(mapAuthErrorMessage(errObj?.code, 'email'));
+        console.error('Email sign-in error:', errObj?.code, errObj?.message);
+        return { ok: false };
+      }
+    },
+    [ensureProfile]
+  );
+
+  const resendVerificationEmail = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    const current = auth.currentUser;
+    if (!current) {
+      return { ok: false, message: 'Aktif kullanıcı oturumu bulunamadı.' };
+    }
+    try {
+      await sendEmailVerification(current);
+      return { ok: true, message: `Doğrulama bağlantısı ${current.email} adresine yeniden gönderildi.` };
+    } catch (error: unknown) {
+      const errObj = error as { code?: string };
+      return { ok: false, message: mapAuthErrorMessage(errObj?.code, 'email') };
+    }
+  }, []);
+
+  const checkEmailVerified = useCallback(async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current) return false;
+    try {
+      await current.reload();
+      const refreshed = auth.currentUser;
+      if (refreshed) {
+        setUser(refreshed);
+        return Boolean(refreshed.emailVerified);
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const sendPasswordReset = useCallback(async (email: string): Promise<{ ok: boolean; message: string }> => {
+    const trimmed = email.trim().toLowerCase();
+    if (!trimmed || !trimmed.includes('@')) {
+      return { ok: false, message: 'Şifre sıfırlamak için geçerli bir e-posta adresi girin.' };
+    }
+    try {
+      await sendPasswordResetEmail(auth, trimmed);
+      return { ok: true, message: 'Şifre sıfırlama bağlantısı e-posta adresinize gönderildi.' };
+    } catch (error: unknown) {
+      const errObj = error as { code?: string };
+      return { ok: false, message: mapAuthErrorMessage(errObj?.code, 'email') };
+    }
+  }, []);
 
   const signOutUser = useCallback(async () => {
     setAuthError(null);
@@ -558,9 +817,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!user || !profile) return false;
       setAuthError(null);
       const cleanName = sanitizeDisplayName(options.displayName);
+      const cleanFullName = sanitizeDisplayName(options.fullName);
+      const cleanAge = sanitizeAge(options.age);
       if (options.displayName && options.displayName.trim().length > 0 && cleanName.length < 2) {
         setAuthError('Kullanıcı adı en az 2 karakter olmalıdır.');
         return false;
+      }
+      if (options.role === 'student') {
+        if (cleanFullName.length < 2) {
+          setAuthError('Öğrenci üyeliği için ad soyad bilgisi zorunludur.');
+          return false;
+        }
+        if (cleanAge === undefined) {
+          setAuthError('Öğrenci üyeliği için geçerli bir yaş (5–120) girilmelidir.');
+          return false;
+        }
       }
       const userRef = doc(db, 'users', user.uid);
       const payload: Record<string, unknown> = {
@@ -572,9 +843,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (options.subjectBranch) {
         payload.subjectBranch = options.subjectBranch.slice(0, 60);
       }
+      if (cleanFullName.length >= 2) {
+        payload.fullName = cleanFullName;
+      }
+      if (cleanAge !== undefined) {
+        payload.age = cleanAge;
+      }
       try {
         if (!profile.role) {
           await updateDoc(userRef, payload);
+        } else if (cleanFullName.length >= 2 || cleanAge !== undefined) {
+          const personal: Record<string, unknown> = { updatedAt: serverTimestamp() };
+          if (cleanFullName.length >= 2) personal.fullName = cleanFullName;
+          if (cleanAge !== undefined) personal.age = cleanAge;
+          await updateDoc(userRef, personal);
         }
         const finalName = cleanName.length >= 2 ? cleanName : profile.displayName;
         if (cleanName.length >= 2 && cleanName !== profile.displayName) {
@@ -587,6 +869,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const updated: UserProfile = {
           ...profile,
           displayName: finalName,
+          fullName: cleanFullName.length >= 2 ? cleanFullName : profile.fullName,
+          age: cleanAge !== undefined ? cleanAge : profile.age,
           role: options.role,
           schoolStage: options.schoolStage,
           selectedGrade: options.selectedGrade,
@@ -856,9 +1140,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isAdmin,
     isTeacher,
     needsOnboarding,
+    needsEmailVerification,
     authError,
     clearAuthError: () => setAuthError(null),
     signInWithGoogle,
+    signInWithEmail,
+    signUpWithEmail,
+    resendVerificationEmail,
+    checkEmailVerified,
+    sendPasswordReset,
     signOutUser,
     completeOnboarding,
     updateDisplayName,

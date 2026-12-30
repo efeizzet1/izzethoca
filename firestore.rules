@@ -45,7 +45,7 @@ service cloud.firestore {
     }
 
     function isValidRole(role) {
-      return role is string && role in ['student', 'teacher'];
+      return role is string && role in ['student', 'teacher', 'member'];
     }
 
     function isValidStage(stage) {
@@ -109,6 +109,8 @@ service cloud.firestore {
           'lastActiveDate',
           'completedCount',
           'role',
+          'fullName',
+          'age',
           'schoolStage',
           'subjectBranch',
           'primaryXp',
@@ -132,6 +134,8 @@ service cloud.firestore {
         && isValidDateString(data.lastActiveDate)
         && data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 500
         && (!('role' in data) || isValidRole(data.role))
+        && (!('fullName' in data) || (data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80))
+        && (!('age' in data) || (data.age is int && data.age >= 5 && data.age <= 120))
         && (!('schoolStage' in data) || isValidStage(data.schoolStage))
         && (!('subjectBranch' in data) || (data.subjectBranch is string && data.subjectBranch.size() <= 60))
         && isValidTrackXp(data, 'primaryXp')
@@ -636,9 +640,11 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['selectedGrade', 'schoolStage', 'updatedAt'])
           // Allow display name update
           || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          // Allow personal info (fullName, age) update
+          || incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'age', 'updatedAt'])
           // Allow one-time onboarding role selection when role is not yet set
           || (!('role' in existing())
-              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'schoolStage', 'selectedGrade', 'subjectBranch', 'updatedAt']))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'schoolStage', 'selectedGrade', 'subjectBranch', 'fullName', 'age', 'updatedAt']))
           // Allow XP & learning progress counters update
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'xp',

@@ -222,7 +222,11 @@ export const LeaderboardPage: React.FC = () => {
                   {entry.displayName}
                 </h3>
                 <p className="text-xs font-medium text-[#64748B]">
-                  {entry.role === 'teacher' ? 'Öğretmen' : `${entry.selectedGrade}. Sınıf`}
+                  {entry.role === 'teacher'
+                    ? 'Öğretmen'
+                    : entry.role === 'member'
+                    ? 'Normal Üye'
+                    : `${entry.selectedGrade}. Sınıf`}
                 </p>
                 <div className="mt-3 text-2xl font-extrabold text-[#065666] tabular-nums">
                   {getScore(entry, activeField).toLocaleString('tr-TR')} XP
@@ -285,7 +289,11 @@ export const LeaderboardPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-5 py-3.5 text-[#475569]">
-                        {entry.role === 'teacher' ? 'Öğretmen' : `${entry.selectedGrade}. Sınıf`}
+                        {entry.role === 'teacher'
+                          ? 'Öğretmen'
+                          : entry.role === 'member'
+                          ? 'Normal Üye'
+                          : `${entry.selectedGrade}. Sınıf`}
                       </td>
                       <td className="px-5 py-3.5 text-[#475569] tabular-nums">
                         {entry.completedNodesCount ?? 0}

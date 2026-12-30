@@ -20,7 +20,7 @@ export type AppView =
   | 'leaderboard'
   | 'classes';
 
-export type UserRole = 'student' | 'teacher';
+export type UserRole = 'student' | 'teacher' | 'member';
 export type SchoolStage = 'primary' | 'middle' | 'high' | 'cefr';
 export type TrackLang = 'en' | 'de';
 export type NodeKind =
@@ -312,6 +312,8 @@ export interface UserProfile {
   lastActiveDate: string;
   completedCount: number;
   role?: UserRole;
+  fullName?: string;
+  age?: number;
   schoolStage?: SchoolStage;
   subjectBranch?: string;
   primaryXp?: number;

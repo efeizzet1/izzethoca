@@ -176,7 +176,13 @@ export const LeaderboardWidget: React.FC<LeaderboardWidgetProps> = ({
                       {entry.displayName} {isMe ? '(Sen)' : ''}
                     </div>
                     <div className="flex items-center gap-2 text-[10px] font-medium text-[#64748B]">
-                      <span>{entry.role === 'teacher' ? 'Öğretmen' : `${entry.selectedGrade}. Sınıf`}</span>
+                      <span>
+                        {entry.role === 'teacher'
+                          ? 'Öğretmen'
+                          : entry.role === 'member'
+                          ? 'Normal Üye'
+                          : `${entry.selectedGrade}. Sınıf`}
+                      </span>
                       {(entry.streakDays ?? 0) > 0 && (
                         <span className="inline-flex items-center gap-0.5 text-amber-600 tabular-nums">
                           <Flame className="h-3 w-3" /> {entry.streakDays}g
