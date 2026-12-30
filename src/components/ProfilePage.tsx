@@ -1,15 +1,18 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Award,
   BookOpen,
+  Check,
   CheckCircle2,
   Flame,
   GraduationCap,
   LogOut,
+  Pencil,
   ShieldCheck,
   Sparkles,
   Trophy,
   Users,
+  X,
   Zap,
   ArrowRight,
   Layers,
@@ -29,7 +32,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onSignedOut,
   onNavigate,
 }) => {
-  const { user, profile, progressMap, nodeProgressMap, isAdmin, isTeacher, signOutUser } = useAuth();
+  const { user, profile, progressMap, nodeProgressMap, isAdmin, isTeacher, signOutUser, updateDisplayName } = useAuth();
+  const [editingName, setEditingName] = useState(false);
+  const [nameInput, setNameInput] = useState('');
+  const [savingName, setSavingName] = useState(false);
+  const [nameMsg, setNameMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const totalUnitsCompleted = useMemo(
     () => Object.values(progressMap).filter((p) => p.completed).length,
@@ -117,23 +124,106 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               {profile.displayName?.charAt(0).toUpperCase() || 'Ö'}
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
-                  {profile.displayName}
-                </h1>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold ${roleBadgeClass}`}
+              {editingName ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={nameInput}
+                    onChange={(e) => setNameInput(e.target.value)}
+                    placeholder="Kullanıcı adın"
+                    autoFocus
+                    onKeyDown={async (e) => {
+                      if (e.key === 'Enter') {
+                        setSavingName(true);
+                        setNameMsg(null);
+                        const res = await updateDisplayName(nameInput);
+                        setSavingName(false);
+                        if (res.ok) {
+                          setEditingName(false);
+                          setNameMsg({ type: 'ok', text: 'Kullanıcı adın güncellendi.' });
+                        } else {
+                          setNameMsg({ type: 'err', text: res.error || 'Kaydedilemedi.' });
+                        }
+                      } else if (e.key === 'Escape') {
+                        setEditingName(false);
+                        setNameMsg(null);
+                      }
+                    }}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-base font-bold text-slate-900 focus:border-[#065666] focus:outline-none focus:ring-2 focus:ring-[#065666]/20"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingName}
+                    onClick={async () => {
+                      setSavingName(true);
+                      setNameMsg(null);
+                      const res = await updateDisplayName(nameInput);
+                      setSavingName(false);
+                      if (res.ok) {
+                        setEditingName(false);
+                        setNameMsg({ type: 'ok', text: 'Kullanıcı adın güncellendi.' });
+                      } else {
+                        setNameMsg({ type: 'err', text: res.error || 'Kaydedilemedi.' });
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#065666] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#04414D] disabled:opacity-60 cursor-pointer"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Kaydet
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingName(false);
+                      setNameMsg(null);
+                    }}
+                    className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    aria-label="İptal"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
+                    {profile.displayName}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNameInput(profile.displayName || '');
+                      setNameMsg(null);
+                      setEditingName(true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-[#065666] hover:text-[#065666] cursor-pointer"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Adı Değiştir
+                  </button>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold ${roleBadgeClass}`}
+                  >
+                    {isAdmin ? (
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                    ) : isTeacher ? (
+                      <GraduationCap className="h-3.5 w-3.5" />
+                    ) : (
+                      <Award className="h-3.5 w-3.5" />
+                    )}
+                    {roleLabel}
+                  </span>
+                </div>
+              )}
+              {nameMsg && (
+                <p
+                  className={`mt-1 text-xs font-semibold ${
+                    nameMsg.type === 'ok' ? 'text-emerald-700' : 'text-rose-600'
+                  }`}
                 >
-                  {isAdmin ? (
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                  ) : isTeacher ? (
-                    <GraduationCap className="h-3.5 w-3.5" />
-                  ) : (
-                    <Award className="h-3.5 w-3.5" />
-                  )}
-                  {roleLabel}
-                </span>
-              </div>
+                  {nameMsg.text}
+                </p>
+              )}
               <p className="mt-1 text-sm text-slate-500">
                 {user.email}
                 {profile.subjectBranch ? ` · Branş: ${profile.subjectBranch}` : ''}

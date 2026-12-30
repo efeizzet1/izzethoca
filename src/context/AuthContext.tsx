@@ -3,6 +3,7 @@ import {
   onAuthStateChanged,
   signInWithPopup,
   signOut,
+  updateProfile,
   User,
 } from 'firebase/auth';
 import {
@@ -39,6 +40,7 @@ export interface SignupOptions {
   schoolStage: SchoolStage;
   selectedGrade: GradeLevel;
   subjectBranch?: string;
+  displayName?: string;
 }
 
 interface AwardXpInput {
@@ -70,9 +72,10 @@ interface AuthContextValue {
   needsOnboarding: boolean;
   authError: string | null;
   clearAuthError: () => void;
-  signInWithGoogle: (options?: SignupOptions) => Promise<void>;
+  signInWithGoogle: (options?: SignupOptions) => Promise<boolean>;
   signOutUser: () => Promise<void>;
-  completeOnboarding: (options: SignupOptions) => Promise<void>;
+  completeOnboarding: (options: SignupOptions) => Promise<boolean>;
+  updateDisplayName: (newName: string) => Promise<{ ok: boolean; error?: string }>;
   updateSelectedGrade: (grade: GradeLevel) => Promise<void>;
   saveUnitProgress: (input: {
     unitKey: string;
@@ -145,6 +148,28 @@ const clampInt = (n: unknown, min = 0, max = 1000000): number => {
   return Math.max(min, Math.min(max, num));
 };
 
+const sanitizeDisplayName = (raw?: string | null): string => {
+  if (!raw) return '';
+  return raw.replace(/\s+/g, ' ').trim().slice(0, 80);
+};
+
+const mapAuthErrorMessage = (code?: string): string => {
+  switch (code) {
+    case 'auth/popup-blocked':
+      return 'Açılır pencere tarayıcı tarafından engellendi. Lütfen bu site için açılır pencerelere izin verip tekrar deneyin.';
+    case 'auth/cancelled-popup-request':
+      return 'Önceki giriş penceresi kapatıldı. Lütfen tekrar deneyin.';
+    case 'auth/unauthorized-domain':
+      return 'Bu alan adı Google girişi için henüz yetkilendirilmemiş. Lütfen Firebase Console > Authentication > Authorized domains listesini kontrol edin.';
+    case 'auth/operation-not-allowed':
+      return 'Google ile giriş yöntemi Firebase projesinde etkin değil. Firebase Console üzerinden etkinleştirilmelidir.';
+    case 'auth/network-request-failed':
+      return 'İnternet bağlantısı sağlanamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+    default:
+      return 'Google ile giriş yapılamadı. Lütfen tekrar deneyin.';
+  }
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -155,6 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const pendingSignupRef = useRef<SignupOptions | null>(null);
+  const ensureProfileInFlightRef = useRef<Promise<void> | null>(null);
 
   const isAdmin = useMemo(
     () => Boolean(user && user.emailVerified && user.email === ADMIN_EMAIL),
@@ -300,101 +326,132 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const ensureProfile = useCallback(
     async (firebaseUser: User) => {
-      const userRef = doc(db, 'users', firebaseUser.uid);
-      const pending = pendingSignupRef.current;
-      try {
-        const snap = await getDoc(userRef);
-        const safeName = (
-          firebaseUser.displayName?.trim() ||
-          firebaseUser.email?.split('@')[0] ||
-          'Öğrenci'
-        ).slice(0, 80);
+      if (ensureProfileInFlightRef.current) {
+        await ensureProfileInFlightRef.current;
+        return;
+      }
+      const task = (async () => {
+        const userRef = doc(db, 'users', firebaseUser.uid);
+        const pending = pendingSignupRef.current;
+        try {
+          const snap = await getDoc(userRef);
+          const requestedName = sanitizeDisplayName(pending?.displayName);
+          const fallbackName =
+            sanitizeDisplayName(firebaseUser.displayName) ||
+            sanitizeDisplayName(firebaseUser.email?.split('@')[0]) ||
+            'Öğrenci';
+          const safeName = requestedName.length >= 2 ? requestedName : fallbackName;
 
-        if (!snap.exists()) {
-          const initialRole: UserRole = pending?.role || 'student';
-          const initialGrade: GradeLevel = pending?.selectedGrade || 5;
-          const initialStage: SchoolStage = pending?.schoolStage || stageFromGrade(initialGrade);
-          const today = getTodayIso();
+          if (!snap.exists()) {
+            const initialRole: UserRole = pending?.role || 'student';
+            const initialGrade: GradeLevel = pending?.selectedGrade || 5;
+            const initialStage: SchoolStage = pending?.schoolStage || stageFromGrade(initialGrade);
+            const today = getTodayIso();
 
-          const createPayload: Record<string, unknown> = {
-            uid: firebaseUser.uid,
-            displayName: safeName,
-            selectedGrade: initialGrade,
-            role: initialRole,
-            schoolStage: initialStage,
-            xp: 0,
-            primaryXp: 0,
-            middleXp: 0,
-            highXp: 0,
-            cefrXp: 0,
-            englishXp: 0,
-            germanXp: 0,
-            completedNodesCount: 0,
-            vocabMasteredCount: 0,
-            streakDays: 1,
-            lastActiveDate: today,
-            completedCount: 0,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          };
-          if (pending?.subjectBranch) {
-            createPayload.subjectBranch = pending.subjectBranch.slice(0, 60);
-          }
-
-          await setDoc(userRef, createPayload);
-          const newProfile: UserProfile = {
-            uid: firebaseUser.uid,
-            displayName: safeName,
-            selectedGrade: initialGrade,
-            role: initialRole,
-            schoolStage: initialStage,
-            subjectBranch: pending?.subjectBranch?.slice(0, 60),
-            xp: 0,
-            primaryXp: 0,
-            middleXp: 0,
-            highXp: 0,
-            cefrXp: 0,
-            englishXp: 0,
-            germanXp: 0,
-            completedNodesCount: 0,
-            vocabMasteredCount: 0,
-            streakDays: 1,
-            lastActiveDate: today,
-            completedCount: 0,
-          };
-          setProfile(newProfile);
-          await syncLeaderboard(firebaseUser.uid, newProfile);
-        } else {
-          const loaded = mapDocToProfile(snap.data() as Record<string, unknown>, safeName);
-          if (!loaded.role && pending) {
-            const updatePayload: Record<string, unknown> = {
-              role: pending.role,
-              schoolStage: pending.schoolStage,
-              selectedGrade: pending.selectedGrade,
+            const createPayload: Record<string, unknown> = {
+              uid: firebaseUser.uid,
+              displayName: safeName,
+              selectedGrade: initialGrade,
+              role: initialRole,
+              schoolStage: initialStage,
+              xp: 0,
+              primaryXp: 0,
+              middleXp: 0,
+              highXp: 0,
+              cefrXp: 0,
+              englishXp: 0,
+              germanXp: 0,
+              completedNodesCount: 0,
+              vocabMasteredCount: 0,
+              streakDays: 1,
+              lastActiveDate: today,
+              completedCount: 0,
+              createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             };
-            if (pending.subjectBranch) {
-              updatePayload.subjectBranch = pending.subjectBranch.slice(0, 60);
+            if (pending?.subjectBranch) {
+              createPayload.subjectBranch = pending.subjectBranch.slice(0, 60);
             }
-            await updateDoc(userRef, updatePayload);
-            loaded.role = pending.role;
-            loaded.schoolStage = pending.schoolStage;
-            loaded.selectedGrade = pending.selectedGrade;
-            if (pending.subjectBranch) {
-              loaded.subjectBranch = pending.subjectBranch.slice(0, 60);
+
+            await setDoc(userRef, createPayload);
+            if (requestedName.length >= 2 && firebaseUser.displayName !== safeName) {
+              updateProfile(firebaseUser, { displayName: safeName }).catch(() => undefined);
+            }
+            const newProfile: UserProfile = {
+              uid: firebaseUser.uid,
+              displayName: safeName,
+              selectedGrade: initialGrade,
+              role: initialRole,
+              schoolStage: initialStage,
+              subjectBranch: pending?.subjectBranch?.slice(0, 60),
+              xp: 0,
+              primaryXp: 0,
+              middleXp: 0,
+              highXp: 0,
+              cefrXp: 0,
+              englishXp: 0,
+              germanXp: 0,
+              completedNodesCount: 0,
+              vocabMasteredCount: 0,
+              streakDays: 1,
+              lastActiveDate: today,
+              completedCount: 0,
+            };
+            setProfile(newProfile);
+            await syncLeaderboard(firebaseUser.uid, newProfile);
+          } else {
+            const loaded = mapDocToProfile(snap.data() as Record<string, unknown>, fallbackName);
+            let nameChanged = false;
+
+            if (!loaded.role && pending) {
+              const updatePayload: Record<string, unknown> = {
+                role: pending.role,
+                schoolStage: pending.schoolStage,
+                selectedGrade: pending.selectedGrade,
+                updatedAt: serverTimestamp(),
+              };
+              if (pending.subjectBranch) {
+                updatePayload.subjectBranch = pending.subjectBranch.slice(0, 60);
+              }
+              await updateDoc(userRef, updatePayload);
+              loaded.role = pending.role;
+              loaded.schoolStage = pending.schoolStage;
+              loaded.selectedGrade = pending.selectedGrade;
+              if (pending.subjectBranch) {
+                loaded.subjectBranch = pending.subjectBranch.slice(0, 60);
+              }
+            }
+
+            if (requestedName.length >= 2 && requestedName !== loaded.displayName) {
+              await updateDoc(userRef, {
+                displayName: requestedName,
+                updatedAt: serverTimestamp(),
+              });
+              updateProfile(firebaseUser, { displayName: requestedName }).catch(() => undefined);
+              loaded.displayName = requestedName;
+              nameChanged = true;
+            }
+
+            setProfile(loaded);
+            if (loaded.role) {
+              await syncLeaderboard(firebaseUser.uid, loaded);
+            }
+            if (nameChanged) {
+              await syncEnrolledClassMembers(firebaseUser.uid, loaded);
             }
           }
-          setProfile(loaded);
-          if (loaded.role) {
-            await syncLeaderboard(firebaseUser.uid, loaded);
-          }
+          pendingSignupRef.current = null;
+        } catch (error) {
+          console.error('ensureProfile error:', error);
+          setAuthError('Profil bilgileri kaydedilirken bir sorun oluştu. Lütfen tekrar deneyin.');
+        } finally {
+          ensureProfileInFlightRef.current = null;
         }
-        pendingSignupRef.current = null;
-      } catch (error) {
-        handleFirestoreError(error, OperationType.GET, `users/${firebaseUser.uid}`);
-      }
+      })();
+      ensureProfileInFlightRef.current = task;
+      await task;
     },
-    [syncLeaderboard]
+    [syncLeaderboard, syncEnrolledClassMembers]
   );
 
   useEffect(() => {
@@ -413,23 +470,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsub();
   }, [ensureProfile, fetchUserProgress]);
 
-  const signInWithGoogle = useCallback(async (options?: SignupOptions) => {
-    setAuthError(null);
-    if (options) {
-      pendingSignupRef.current = options;
-    }
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (error: unknown) {
-      pendingSignupRef.current = null;
-      const errObj = error as { code?: string; message?: string };
-      if (errObj?.code === 'auth/popup-closed-by-user') {
-        return;
+  const signInWithGoogle = useCallback(
+    async (options?: SignupOptions): Promise<boolean> => {
+      setAuthError(null);
+      if (options) {
+        const cleanName = sanitizeDisplayName(options.displayName);
+        if (options.displayName && options.displayName.trim().length > 0 && cleanName.length < 2) {
+          setAuthError('Kullanıcı adı en az 2 karakter olmalıdır.');
+          return false;
+        }
+        pendingSignupRef.current = {
+          ...options,
+          displayName: cleanName || undefined,
+        };
       }
-      setAuthError('Giriş yapılamadı. Lütfen tekrar deneyin.');
-      console.error('Google sign-in error:', errObj?.code, errObj?.message);
-    }
-  }, []);
+      try {
+        const result = await signInWithPopup(auth, googleProvider);
+        if (result.user) {
+          await ensureProfile(result.user);
+        }
+        return true;
+      } catch (error: unknown) {
+        pendingSignupRef.current = null;
+        const errObj = error as { code?: string; message?: string };
+        if (errObj?.code === 'auth/popup-closed-by-user') {
+          return false;
+        }
+        setAuthError(mapAuthErrorMessage(errObj?.code));
+        console.error('Google sign-in error:', errObj?.code, errObj?.message);
+        return false;
+      }
+    },
+    [ensureProfile]
+  );
 
   const signOutUser = useCallback(async () => {
     setAuthError(null);
@@ -443,9 +516,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  const updateDisplayName = useCallback(
+    async (newName: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!user || !profile) {
+        return { ok: false, error: 'Önce giriş yapmalısınız.' };
+      }
+      const clean = sanitizeDisplayName(newName);
+      if (clean.length < 2) {
+        return { ok: false, error: 'Kullanıcı adı en az 2 karakter olmalıdır.' };
+      }
+      const userRef = doc(db, 'users', user.uid);
+      try {
+        await updateDoc(userRef, {
+          displayName: clean,
+          updatedAt: serverTimestamp(),
+        });
+        updateProfile(user, { displayName: clean }).catch(() => undefined);
+        const updated: UserProfile = {
+          ...profile,
+          displayName: clean,
+        };
+        setProfile(updated);
+        await syncLeaderboard(user.uid, updated);
+        await syncEnrolledClassMembers(user.uid, updated);
+        return { ok: true };
+      } catch (error) {
+        console.error('updateDisplayName error:', error);
+        return { ok: false, error: 'Kullanıcı adı kaydedilemedi. Lütfen tekrar deneyin.' };
+      }
+    },
+    [user, profile, syncLeaderboard, syncEnrolledClassMembers]
+  );
+
   const completeOnboarding = useCallback(
-    async (options: SignupOptions) => {
-      if (!user || !profile) return;
+    async (options: SignupOptions): Promise<boolean> => {
+      if (!user || !profile) return false;
+      setAuthError(null);
+      const cleanName = sanitizeDisplayName(options.displayName);
+      if (options.displayName && options.displayName.trim().length > 0 && cleanName.length < 2) {
+        setAuthError('Kullanıcı adı en az 2 karakter olmalıdır.');
+        return false;
+      }
       const userRef = doc(db, 'users', user.uid);
       const payload: Record<string, unknown> = {
         role: options.role,
@@ -457,9 +568,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         payload.subjectBranch = options.subjectBranch.slice(0, 60);
       }
       try {
-        await updateDoc(userRef, payload);
+        if (!profile.role) {
+          await updateDoc(userRef, payload);
+        }
+        const finalName = cleanName.length >= 2 ? cleanName : profile.displayName;
+        if (cleanName.length >= 2 && cleanName !== profile.displayName) {
+          await updateDoc(userRef, {
+            displayName: cleanName,
+            updatedAt: serverTimestamp(),
+          });
+          updateProfile(user, { displayName: cleanName }).catch(() => undefined);
+        }
         const updated: UserProfile = {
           ...profile,
+          displayName: finalName,
           role: options.role,
           schoolStage: options.schoolStage,
           selectedGrade: options.selectedGrade,
@@ -467,11 +589,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
         setProfile(updated);
         await syncLeaderboard(user.uid, updated);
+        await syncEnrolledClassMembers(user.uid, updated);
+        return true;
       } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+        console.error('completeOnboarding error:', error);
+        setAuthError('Profil bilgileri kaydedilemedi. Lütfen tekrar deneyin.');
+        return false;
       }
     },
-    [user, profile, syncLeaderboard]
+    [user, profile, syncLeaderboard, syncEnrolledClassMembers]
   );
 
   const updateSelectedGrade = useCallback(
@@ -730,6 +856,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signInWithGoogle,
     signOutUser,
     completeOnboarding,
+    updateDisplayName,
     updateSelectedGrade,
     saveUnitProgress,
     awardXp,

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, GraduationCap, Users, CheckCircle2, BookOpen, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, GraduationCap, Users, CheckCircle2, BookOpen, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { GradeLevel, SchoolStage, UserRole } from '../types';
 
@@ -41,10 +41,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 }) => {
   const { signInWithGoogle, completeOnboarding, authError, clearAuthError, loading, profile } = useAuth();
   const [role, setRole] = useState<UserRole>('student');
+  const [displayName, setDisplayName] = useState<string>(profile?.displayName || '');
+  const [localError, setLocalError] = useState<string | null>(null);
   const [schoolStage, setSchoolStage] = useState<SchoolStage>(profile?.schoolStage || 'middle');
   const [selectedGrade, setSelectedGrade] = useState<GradeLevel>(profile?.selectedGrade || 6);
   const [subjectBranch, setSubjectBranch] = useState<string>(BRANCH_OPTIONS[0]);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setLocalError(null);
+      if (profile?.displayName) {
+        setDisplayName(profile.displayName);
+      }
+    }
+  }, [open, profile?.displayName]);
 
   if (!open) return null;
 
@@ -57,6 +68,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   const handleSubmit = async () => {
+    setLocalError(null);
+    clearAuthError();
+    const trimmedName = displayName.replace(/\s+/g, ' ').trim();
+    if (trimmedName.length > 0 && trimmedName.length < 2) {
+      setLocalError('Kullanıcı adı en az 2 karakter olmalıdır.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const payload = {
@@ -64,20 +83,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         schoolStage,
         selectedGrade,
         subjectBranch: role === 'teacher' ? subjectBranch : undefined,
+        displayName: trimmedName || undefined,
       };
-      if (onboardingMode) {
-        await completeOnboarding(payload);
-      } else {
-        await signInWithGoogle(payload);
+      const ok = onboardingMode
+        ? await completeOnboarding(payload)
+        : await signInWithGoogle(payload);
+      if (ok) {
+        onSuccess?.();
+        onClose();
       }
-      onSuccess?.();
-      onClose();
     } finally {
       setSubmitting(false);
     }
   };
 
   const isTeacherRole = role === 'teacher';
+  const displayedError = localError || authError;
 
   return (
     <div
@@ -86,7 +107,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="relative w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+      <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
         {!onboardingMode && (
           <button
             type="button"
@@ -117,7 +138,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {/* Role tabs */}
-        <div className="mb-5 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
+        <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
           <button
             type="button"
             onClick={() => setRole('student')}
@@ -142,6 +163,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <Users className="h-4 w-4" />
             Öğretmen
           </button>
+        </div>
+
+        {/* Custom Username / Display Name */}
+        <div className="mb-4">
+          <label
+            htmlFor="auth-display-name"
+            className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500"
+          >
+            Kullanıcı Adı <span className="font-normal normal-case text-slate-400">(isteğe bağlı)</span>
+          </label>
+          <div className="relative">
+            <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              id="auth-display-name"
+              type="text"
+              maxLength={80}
+              value={displayName}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                if (localError) setLocalError(null);
+              }}
+              placeholder="Örn: Zeynep Kaya veya Deniz24"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 pl-9 pr-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+            />
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Liderlik tablosunda ve sınıflarda bu ad görünür. Boş bırakırsan Google adın kullanılır.
+          </p>
         </div>
 
         {!isTeacherRole ? (
@@ -263,9 +312,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        {authError && (
-          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-            {authError}
+        {displayedError && (
+          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-700">
+            {displayedError}
           </div>
         )}
 
