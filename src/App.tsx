@@ -72,11 +72,16 @@ function AppShell() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleAuthSuccess = () => {
+  const handleAuthSuccess = (signedInRole?: 'student' | 'teacher') => {
     if (pendingUnit) {
       setActiveUnit(pendingUnit);
       setPendingUnit(null);
       setView('lesson');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (signedInRole === 'teacher') {
+      setView('classes');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };

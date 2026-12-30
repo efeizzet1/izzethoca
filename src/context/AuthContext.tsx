@@ -154,15 +154,20 @@ const sanitizeDisplayName = (raw?: string | null): string => {
 };
 
 const mapAuthErrorMessage = (code?: string): string => {
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
   switch (code) {
     case 'auth/popup-blocked':
       return 'Açılır pencere tarayıcı tarafından engellendi. Lütfen bu site için açılır pencerelere izin verip tekrar deneyin.';
     case 'auth/cancelled-popup-request':
       return 'Önceki giriş penceresi kapatıldı. Lütfen tekrar deneyin.';
     case 'auth/unauthorized-domain':
-      return 'Bu alan adı Google girişi için henüz yetkilendirilmemiş. Lütfen Firebase Console > Authentication > Authorized domains listesini kontrol edin.';
+      return `Bu alan adı (${host}) Google girişi için yetkilendirilmemiş. Firebase Console > Authentication > Settings > Authorized domains listesine "${host}" adresini ekleyin.`;
     case 'auth/operation-not-allowed':
       return 'Google ile giriş yöntemi Firebase projesinde etkin değil. Firebase Console üzerinden etkinleştirilmelidir.';
+    case 'auth/invalid-api-key':
+      return 'Firebase API anahtarı geçersiz görünüyor. Proje yapılandırmasını kontrol edin.';
+    case 'auth/internal-error':
+      return 'Google giriş penceresi başlatılamadı. Tarayıcı eklentilerini veya üçüncü taraf çerez ayarlarını kontrol edip tekrar deneyin.';
     case 'auth/network-request-failed':
       return 'İnternet bağlantısı sağlanamadı. Bağlantınızı kontrol edip tekrar deneyin.';
     default:
