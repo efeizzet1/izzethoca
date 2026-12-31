@@ -47,12 +47,29 @@ function guessDomain(grade: number): LifeDomainId {
   return 'academy';
 }
 
+function countWords(sentence: string): number {
+  return sentence.replace(/[.!?]+$/g, '').trim().split(/\s+/).filter(Boolean).length;
+}
+
+function makePrimarySimpleSentence(word: string, lang: CourseLanguage): string {
+  const clean = word.replace(/[.!?]+$/g, '').trim();
+  if (!clean) return lang === 'en' ? 'I am happy.' : 'Ich bin froh.';
+  if (lang === 'en') {
+    return countWords(clean) === 1 ? `This is ${clean}.` : `${clean}!`;
+  }
+  return countWords(clean) === 1 ? `Das ist ${clean}.` : `${clean}!`;
+}
+
 function makeFallbackFill(
   vocab: CourseVocabItem[],
   titleTarget: string,
-  lang: CourseLanguage
+  lang: CourseLanguage,
+  isPrimary = false
 ): { sentence: string; answer: string; hintTr: string } {
-  const candidate = vocab.find(
+  const pool = isPrimary
+    ? vocab.filter((v) => v.example && countWords(v.example) <= 6)
+    : vocab;
+  const candidate = pool.find(
     (v) => v.example && v.word && v.example.toLowerCase().includes(v.word.split(' ')[0].toLowerCase())
   );
   if (candidate) {
@@ -72,10 +89,13 @@ function makeFallbackFill(
   const first = vocab[0];
   if (first) {
     return {
-      sentence:
-        lang === 'en'
-          ? `We learned the word _____ ("${first.tr}") in ${titleTarget}.`
-          : `Im Thema "${titleTarget}" lernen wir _____ ("${first.tr}").`,
+      sentence: isPrimary
+        ? lang === 'en'
+          ? 'This is _____.'
+          : 'Das ist _____.'
+        : lang === 'en'
+        ? `We learned the word _____ ("${first.tr}") in ${titleTarget}.`
+        : `Im Thema "${titleTarget}" lernen wir _____ ("${first.tr}").`,
       answer: first.word,
       hintTr: `"${first.tr}" anlamındaki sözcüğü seç.`,
     };
@@ -201,20 +221,30 @@ function convertEnglishUnit(unit: CurriculumUnit): CefrTreeUnit {
           },
         ];
 
+  const isPrimary = unit.grade <= 4;
   const fillBlank =
-    unit.writing?.fillBlankSentence && unit.writing?.missingWord
+    unit.writing?.fillBlankSentence &&
+    unit.writing?.missingWord &&
+    (!isPrimary || countWords(unit.writing.fillBlankSentence) <= 6)
       ? {
           sentence: unit.writing.fillBlankSentence,
           answer: unit.writing.missingWord,
           hintTr: unit.writing.hintTr || `"${unit.writing.missingWord}" boşluğa gelir.`,
         }
-      : makeFallbackFill(safeVocab, unit.titleEn, 'en');
+      : makeFallbackFill(safeVocab, unit.titleEn, 'en', isPrimary);
 
-  const rawScramble =
-    unit.writing?.sentence ||
-    (v0.example && v0.example.split(' ').length >= 3 && v0.example.split(' ').length <= 8
-      ? v0.example
-      : `I like learning about ${unit.titleEn.split(' ')[0].toLowerCase()}`);
+  const shortVocabExample = safeVocab.find(
+    (v) => v.example && countWords(v.example) >= 3 && countWords(v.example) <= 5
+  )?.example;
+
+  const rawScramble = isPrimary
+    ? unit.writing?.sentence && countWords(unit.writing.sentence) >= 3 && countWords(unit.writing.sentence) <= 5
+      ? unit.writing.sentence
+      : shortVocabExample || makePrimarySimpleSentence(v0.word, 'en')
+    : unit.writing?.sentence ||
+      (v0.example && v0.example.split(' ').length >= 3 && v0.example.split(' ').length <= 8
+        ? v0.example
+        : `I like learning about ${unit.titleEn.split(' ')[0].toLowerCase()}`);
 
   const checkpointExtras: CourseQuizItem[] = [
     ...grammarQuiz,
@@ -307,12 +337,18 @@ function convertGermanUnit(unit: GermanSchoolUnit): CefrTreeUnit {
   const firstPrompt = unit.dialogue[0]?.textDe || `Hallo! ${unit.titleDe}`;
   const firstReply = unit.dialogue[1]?.textDe || unit.vocab[0]?.exampleDe || 'Gut, danke!';
 
-  const fillBlank = makeFallbackFill(safeVocab, unit.titleDe, 'de');
+  const isPrimary = unit.grade <= 4;
+  const fillBlank = makeFallbackFill(safeVocab, unit.titleDe, 'de', isPrimary);
 
-  const rawScramble =
-    v0.example && v0.example.split(' ').length >= 3 && v0.example.split(' ').length <= 8
-      ? v0.example
-      : 'Ich lerne heute sehr gerne Deutsch';
+  const shortDeExample = safeVocab.find(
+    (v) => v.example && countWords(v.example) >= 3 && countWords(v.example) <= 5
+  )?.example;
+
+  const rawScramble = isPrimary
+    ? shortDeExample || makePrimarySimpleSentence(v0.word, 'de')
+    : v0.example && v0.example.split(' ').length >= 3 && v0.example.split(' ').length <= 8
+    ? v0.example
+    : 'Ich lerne heute sehr gerne Deutsch';
 
   const checkpointExtras: CourseQuizItem[] = [
     ...grammarQuiz,
@@ -409,6 +445,7 @@ function buildSchoolGroupFromTreeUnit(
     groupId,
     lang,
     level: unit.level,
+    grade,
     primaryUnit: unit,
   });
 

@@ -177,6 +177,7 @@ export interface CefrCircleNode {
   unit: CefrTreeUnit;
   lang: CourseLanguage;
   level: CefrLevelId;
+  grade?: number;
 }
 
 export interface CefrGroupTheme {
@@ -321,10 +322,11 @@ export function buildTenByTenThemes(params: {
   groupId: string;
   lang: CourseLanguage;
   level: CefrLevelId;
+  grade?: number;
   primaryUnit: CefrTreeUnit;
   secondaryUnit?: CefrTreeUnit;
 }): { themes: CefrGroupTheme[]; allCircles: CefrCircleNode[] } {
-  const { groupId, lang, level, primaryUnit, secondaryUnit } = params;
+  const { groupId, lang, level, grade, primaryUnit, secondaryUnit } = params;
   const isEn = lang === 'en';
   const themes: CefrGroupTheme[] = [];
   const allCircles: CefrCircleNode[] = [];
@@ -377,6 +379,7 @@ export function buildTenByTenThemes(params: {
         unit: targetUnit,
         lang,
         level,
+        grade,
       };
       allCircles.push(node);
       return node;
@@ -721,14 +724,18 @@ function buildWordBankStep(
   promptTr: string,
   extraWords: string[],
   seed: number,
-  explanationTr: string
+  explanationTr: string,
+  maxDistractors = 2
 ): DuolingoStep {
   const cleanTokens = splitSentenceTokens(sentence);
   const lowerTokens = new Set(cleanTokens.map((t) => t.toLowerCase()));
-  const distractors = seededRotate(
-    extraWords.filter((w) => w.length > 2 && !lowerTokens.has(w.toLowerCase())),
-    seed + 41
-  ).slice(0, 2);
+  const distractors =
+    maxDistractors > 0
+      ? seededRotate(
+          extraWords.filter((w) => w.length > 2 && !lowerTokens.has(w.toLowerCase())),
+          seed + 41
+        ).slice(0, maxDistractors)
+      : [];
   const tiles = seededRotate([...cleanTokens, ...distractors], seed);
   return {
     id,
@@ -742,14 +749,23 @@ function buildWordBankStep(
   };
 }
 
+function isSimplePrimarySentence(sentence: string, maxTokens = 5): boolean {
+  const trimmed = sentence.trim();
+  if (!trimmed || /[,;:()]/.test(trimmed)) return false;
+  const tokens = splitSentenceTokens(trimmed);
+  return tokens.length >= 2 && tokens.length <= maxTokens && trimmed.length <= 34;
+}
+
 function buildDynamicFillBlankFromWord(
   id: string,
   w: ExpandedVocabWord,
   allWords: ExpandedVocabWord[],
-  seed: number
+  seed: number,
+  isPrimary = false
 ): DuolingoStep | null {
   const example = w.example?.trim();
-  if (!example || example.includes('___') || example.length < 10) return null;
+  if (!example || example.includes('___') || example.length < 8) return null;
+  if (isPrimary && !isSimplePrimarySentence(example, 5)) return null;
 
   const bare = stripLeadingArticle(w.word);
   if (bare.length < 2 || bare.includes(' ')) return null;
@@ -780,13 +796,17 @@ function buildDynamicFillBlankFromWord(
 function pickCleanSentenceWord(
   words: ExpandedVocabWord[],
   usedSentences: Set<string>,
-  fallback: string
+  fallback: string,
+  minTokens = 3,
+  maxTokens = 9,
+  strictSimple = false
 ): { word?: ExpandedVocabWord; sentence: string } {
   for (const w of words) {
     const ex = w.example?.trim();
     if (!ex || usedSentences.has(ex.toLowerCase())) continue;
+    if (strictSimple && /[,;:()]/.test(ex)) continue;
     const tokens = splitSentenceTokens(ex);
-    if (tokens.length >= 3 && tokens.length <= 9) {
+    if (tokens.length >= minTokens && tokens.length <= maxTokens && (!strictSimple || ex.length <= 34)) {
       usedSentences.add(ex.toLowerCase());
       return { word: w, sentence: ex };
     }
@@ -798,10 +818,18 @@ export function buildCircleLessonSteps(
   circle: CefrCircleNode,
   sessionSeed?: number
 ): DuolingoStep[] {
-  const { unit, lang, level, vocabOffset, kind, order } = circle;
+  const { unit, lang, level, vocabOffset, kind, order, grade } = circle;
+  const isPrimary = typeof grade === 'number' && grade <= 4;
+  const isGrade2 = grade === 2;
+  const primaryMaxTokens = isGrade2 ? 4 : 5;
+  const primaryDistractors = isGrade2 ? 0 : isPrimary ? 1 : 2;
+  const topicTag = isPrimary
+    ? `grade ${grade} ${level} ${unit.titleTarget}`
+    : `${level} ${unit.titleTarget}`;
+
   const fullBank = getUnitVocabulary100(
     unit.id,
-    `${level} ${unit.titleTarget}`,
+    topicTag,
     lang,
     level,
     unit.vocab.map((v) => ({ word: v.word, tr: v.tr }))
@@ -834,12 +862,22 @@ export function buildCircleLessonSteps(
       : baseSeed;
 
   // Dynamic shuffled session pool drawn from the entire 100+ word unit bank:
-  // keep a blend of curated theme words (shifted by offset + sessionSeed) + random picks from the whole bank!
+  // For primary school (Grades 2-4), prefer short simple sentences first so exercises stay easy & fun!
   const curatedShuffled = seededRotate(curated, seed + vocabOffset * 7);
-  const restShuffled = seededRotate(
-    bank.filter((w) => !seen.has(w.word.toLowerCase())),
-    seed + 313 + vocabOffset * 11
-  );
+  const rawRest = bank.filter((w) => !seen.has(w.word.toLowerCase()));
+  const restShuffled = isPrimary
+    ? [
+        ...seededRotate(
+          rawRest.filter((w) => isSimplePrimarySentence(w.example, primaryMaxTokens)),
+          seed + 313 + vocabOffset * 11
+        ),
+        ...seededRotate(
+          rawRest.filter((w) => !isSimplePrimarySentence(w.example, primaryMaxTokens)),
+          seed + 509 + vocabOffset * 11
+        ),
+      ]
+    : seededRotate(rawRest, seed + 313 + vocabOffset * 11);
+
   const poolCursor: ExpandedVocabWord[] = [];
   const addedPool = new Set<string>();
   const pushUnique = (w: ExpandedVocabWord | undefined) => {
@@ -873,10 +911,13 @@ export function buildCircleLessonSteps(
 
   const buildUnitFillBlank = (id: string, qSeed: number): DuolingoStep => {
     const fb = unit.writing.fillBlank;
-    const fallbacks =
-      lang === 'en'
-        ? ['always', 'never', 'quickly', 'really', 'is', 'are', 'do', 'does', 'very', 'often']
-        : ['immer', 'nicht', 'gerne', 'sehr', 'ist', 'sind', 'habe', 'kann', 'heute', 'oft'];
+    const fallbacks = isPrimary
+      ? lang === 'en'
+        ? ['is', 'are', 'am', 'big', 'red', 'yes', 'no', 'good', 'cat', 'book']
+        : ['ist', 'sind', 'gut', 'rot', 'ja', 'nein', 'hier', 'da', 'Ball', 'Buch']
+      : lang === 'en'
+      ? ['always', 'never', 'quickly', 'really', 'is', 'are', 'do', 'does', 'very', 'often']
+      : ['immer', 'nicht', 'gerne', 'sehr', 'ist', 'sind', 'habe', 'kann', 'heute', 'oft'];
     const { options, answerIndex } = makeChoice(
       fb.answer,
       fallbacks.filter((f) => f.toLowerCase() !== fb.answer.toLowerCase()),
@@ -898,15 +939,16 @@ export function buildCircleLessonSteps(
     candidateWord: ExpandedVocabWord,
     qSeed: number
   ): DuolingoStep => {
-    // Try dynamic sentence blank from the chosen word, then scan a few shuffled words, else fall back to unit fillBlank
-    const direct = buildDynamicFillBlankFromWord(id, candidateWord, bank, qSeed);
+    // Try dynamic sentence blank from the chosen word, then scan shuffled words, else fall back to unit fillBlank
+    const direct = buildDynamicFillBlankFromWord(id, candidateWord, bank, qSeed, isPrimary);
     if (direct) return direct;
-    for (let k = 0; k < Math.min(18, sessionPool.length); k++) {
+    for (let k = 0; k < Math.min(28, sessionPool.length); k++) {
       const alt = buildDynamicFillBlankFromWord(
         id,
         sessionPool[(k + (qSeed % sessionPool.length)) % sessionPool.length],
         bank,
-        qSeed + k
+        qSeed + k,
+        isPrimary
       );
       if (alt) return alt;
     }
@@ -918,32 +960,46 @@ export function buildCircleLessonSteps(
     qSeed: number,
     preferUnitScramble = false
   ): DuolingoStep => {
-    if (preferUnitScramble && unit.writing.scrambleSentence) {
-      usedSentences.add(unit.writing.scrambleSentence.toLowerCase());
+    const safeUnitScramble =
+      unit.writing.scrambleSentence &&
+      (!isPrimary || isSimplePrimarySentence(unit.writing.scrambleSentence, primaryMaxTokens))
+        ? unit.writing.scrambleSentence
+        : '';
+
+    if (preferUnitScramble && safeUnitScramble) {
+      usedSentences.add(safeUnitScramble.toLowerCase());
       return buildWordBankStep(
         id,
-        unit.writing.scrambleSentence,
-        'Doğru sıra ile cümleyi oluştur:',
+        safeUnitScramble,
+        'Kısa cümleyi oluştur:',
         distractExtra,
         qSeed,
-        `Doğru cümle: ${unit.writing.scrambleSentence}`
+        `Doğru cümle: ${safeUnitScramble}`,
+        primaryDistractors
       );
     }
+    const shortFallback =
+      safeUnitScramble ||
+      (lang === 'en' ? 'It is good.' : 'Das ist gut.');
     const picked = pickCleanSentenceWord(
       seededRotate(sessionPool, qSeed),
       usedSentences,
-      unit.writing.scrambleSentence
+      shortFallback,
+      isPrimary ? 2 : 3,
+      isPrimary ? primaryMaxTokens : 9,
+      isPrimary
     );
     const promptTr = picked.word
-      ? `"${picked.word.tr}" anlamına gelen ifadeyi içeren cümleyi kur:`
-      : 'Sözcük taşlarıyla doğru cümleyi kur:';
+      ? `"${picked.word.tr}" kelimesiyle kısa cümle kur:`
+      : 'Kelimeleri doğru sıraya diz:';
     return buildWordBankStep(
       id,
       picked.sentence,
       promptTr,
       distractExtra,
       qSeed,
-      `Doğru cümle: ${picked.sentence}`
+      `Doğru cümle: ${picked.sentence}`,
+      primaryDistractors
     );
   };
 
@@ -1113,14 +1169,16 @@ export function buildCircleLessonSteps(
         buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_tr', seed + 3),
         buildDynamicSpeaking(`${circle.id}-s4`, seed + 1),
         buildTranslateStep(`${circle.id}-s5`, w[2], bank, 'to_target', seed + 5),
-        buildWordBankStep(
-          `${circle.id}-s6`,
-          unit.speaking.sampleReply.split(/[.!?]/)[0] || unit.writing.scrambleSentence,
-          'Doğal bir yanıt cümlesi kur:',
-          distractExtra,
-          seed + 6,
-          `Örnek yanıt: ${unit.speaking.sampleReply}`
-        ),
+        isPrimary
+          ? buildAdaptiveWordBank(`${circle.id}-s6`, seed + 6)
+          : buildWordBankStep(
+              `${circle.id}-s6`,
+              unit.speaking.sampleReply.split(/[.!?]/)[0] || unit.writing.scrambleSentence,
+              'Doğal bir yanıt cümlesi kur:',
+              distractExtra,
+              seed + 6,
+              `Örnek yanıt: ${unit.speaking.sampleReply}`
+            ),
         buildMatchStep(`${circle.id}-s7`, [w[0], w[1], w[2], w[3]], bank, seed + 7),
         buildListenStep(`${circle.id}-s8`, w[4], bank, seed + 8),
         buildTranslateStep(`${circle.id}-s9`, w[5], bank, 'to_target', seed + 9),
