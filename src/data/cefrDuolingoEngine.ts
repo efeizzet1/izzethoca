@@ -223,18 +223,18 @@ interface ThemeBlueprint {
 const TEN_THEME_BLUEPRINTS: ThemeBlueprint[] = [
   {
     titleEn: 'Theme 1: Core Vocabulary',
-    subtitleEn: 'Key words, picture cues, listening & quick matches',
+    subtitleEn: 'Key words, listening & quick matches',
     titleDe: 'Thema 1: Grundwortschatz',
-    subtitleDe: 'Schlüsselwörter, Bilder, Hören & Zuordnung',
+    subtitleDe: 'Schlüsselwörter, Hören & Zuordnung',
     pattern: ['vocab', 'match', 'vocab', 'listen', 'vocab', 'match', 'listen', 'sentence', 'marathon', 'trophy'],
     labelsEn: ['Word Set 1', 'Quick Match', 'Word Set 2', 'Ear Check', 'Word Set 3', 'Pair Sprint', 'Sound Match', 'Mini Sentence', 'Theme Review', 'Theme Trophy'],
     labelsDe: ['Wortset 1', 'Zuordnung', 'Wortset 2', 'Hörcheck', 'Wortset 3', 'Paar-Sprint', 'Klangtest', 'Kurzsatz', 'Rückblick', 'Themen-Pokal'],
   },
   {
     titleEn: 'Theme 2: Everyday Words',
-    subtitleEn: 'Expand your active word pool with visual practice',
+    subtitleEn: 'Expand your active word pool with practical recall',
     titleDe: 'Thema 2: Alltagswörter',
-    subtitleDe: 'Aktiven Wortschatz mit Bildern erweitern',
+    subtitleDe: 'Aktiven Wortschatz gezielt erweitern',
     pattern: ['vocab', 'listen', 'match', 'vocab', 'sentence', 'match', 'vocab', 'listen', 'marathon', 'trophy'],
     labelsEn: ['Word Set 4', 'Audio Pick', 'Word Match', 'Word Set 5', 'Phrase Build', 'Speed Pairs', 'Word Set 6', 'Listen Drill', 'Theme Review', 'Theme Trophy'],
     labelsDe: ['Wortset 4', 'Hörwahl', 'Zuordnung', 'Wortset 5', 'Satzübung', 'Schnellpaar', 'Wortset 6', 'Hörtraining', 'Rückblick', 'Themen-Pokal'],
@@ -286,12 +286,12 @@ const TEN_THEME_BLUEPRINTS: ThemeBlueprint[] = [
   },
   {
     titleEn: 'Theme 8: Active Practice',
-    subtitleEn: 'Mixed visual, audio, matching & sentence rounds',
+    subtitleEn: 'Mixed vocabulary, audio, matching & sentence rounds',
     titleDe: 'Thema 8: Aktive Praxis',
-    subtitleDe: 'Gemischte Bild-, Hör-, Paar- & Satzrunden',
+    subtitleDe: 'Gemischte Wort-, Hör-, Paar- & Satzrunden',
     pattern: ['vocab', 'grammar', 'listen', 'reading', 'match', 'speaking', 'sentence', 'listen', 'marathon', 'trophy'],
-    labelsEn: ['Visual Recall', 'Grammar Mix', 'Ear Drill', 'Context Read', 'Fast Match', 'Quick Chat', 'Build It', 'Audio Recall', 'Mixed Round', 'Theme Trophy'],
-    labelsDe: ['Bildabruf', 'Grammatikmix', 'Hördrill', 'Kontextlesen', 'Schnellpaar', 'Kurzdialog', 'Satzbildung', 'Hörabruf', 'Mix-Runde', 'Themen-Pokal'],
+    labelsEn: ['Active Recall', 'Grammar Mix', 'Ear Drill', 'Context Read', 'Fast Match', 'Quick Chat', 'Build It', 'Audio Recall', 'Mixed Round', 'Theme Trophy'],
+    labelsDe: ['Wortabruf', 'Grammatikmix', 'Hördrill', 'Kontextlesen', 'Schnellpaar', 'Kurzdialog', 'Satzbildung', 'Hörabruf', 'Mix-Runde', 'Themen-Pokal'],
   },
   {
     titleEn: 'Theme 9: Speed Mastery',
@@ -480,20 +480,6 @@ export type DuolingoStep =
       pos: string;
       example: string;
       exampleTr: string;
-      category?: string;
-    }
-  | {
-      id: string;
-      type: 'picture_choice';
-      badgeTr: string;
-      promptTr: string;
-      visualWord: string;
-      visualTr: string;
-      visualCategory?: string;
-      speakWord: string;
-      options: string[];
-      answerIndex: number;
-      explanationTr: string;
     }
   | {
       id: string;
@@ -511,9 +497,6 @@ export type DuolingoStep =
       direction: 'to_tr' | 'to_target';
       prompt: string;
       speakPrompt?: string;
-      visualWord?: string;
-      visualTr?: string;
-      visualCategory?: string;
       options: string[];
       answerIndex: number;
       explanationTr: string;
@@ -526,9 +509,6 @@ export type DuolingoStep =
       options: string[];
       answerIndex: number;
       meaningTr: string;
-      visualWord?: string;
-      visualTr?: string;
-      visualCategory?: string;
       explanationTr: string;
     }
   | {
@@ -536,7 +516,7 @@ export type DuolingoStep =
       type: 'match_pairs';
       badgeTr: string;
       instructionTr: string;
-      pairs: { id: string; left: string; right: string; category?: string }[];
+      pairs: { id: string; left: string; right: string }[];
     }
   | {
       id: string;
@@ -545,9 +525,6 @@ export type DuolingoStep =
       promptTr: string;
       targetSentence: string;
       speakSentence: string;
-      visualWord?: string;
-      visualTr?: string;
-      visualCategory?: string;
       tiles: string[];
       explanationTr: string;
     }
@@ -556,9 +533,6 @@ export type DuolingoStep =
       type: 'fill_blank';
       badgeTr: string;
       sentence: string;
-      visualWord?: string;
-      visualTr?: string;
-      visualCategory?: string;
       options: string[];
       answerIndex: number;
       explanationTr: string;
@@ -643,54 +617,6 @@ function buildVocabIntroStep(
     pos: w.pos,
     example: w.example,
     exampleTr: w.exampleTr,
-    category: w.category,
-  };
-}
-
-function buildPictureChoiceStep(
-  id: string,
-  w: ExpandedVocabWord,
-  allWords: ExpandedVocabWord[],
-  seed: number,
-  askTr = false
-): DuolingoStep {
-  if (askTr) {
-    const { options, answerIndex } = makeChoice(
-      w.tr,
-      allWords.filter((x) => x.word !== w.word).map((x) => x.tr),
-      seed
-    );
-    return {
-      id,
-      type: 'picture_choice',
-      badgeTr: 'Görseli Bul',
-      promptTr: 'Bu görsel hangi anlama geliyor?',
-      visualWord: w.word,
-      visualTr: w.tr,
-      visualCategory: w.category,
-      speakWord: w.word,
-      options,
-      answerIndex,
-      explanationTr: `Görsel: "${w.word}" → "${w.tr}". Örnek: ${w.example}`,
-    };
-  }
-  const { options, answerIndex } = makeChoice(
-    w.word,
-    allWords.filter((x) => x.tr !== w.tr).map((x) => x.word),
-    seed
-  );
-  return {
-    id,
-    type: 'picture_choice',
-    badgeTr: 'Görseli Bul',
-    promptTr: 'Görsele bak ve doğru kelimeyi seç!',
-    visualWord: w.word,
-    visualTr: w.tr,
-    visualCategory: w.category,
-    speakWord: w.word,
-    options,
-    answerIndex,
-    explanationTr: `Görsel: "${w.word}" (${w.tr}). Örnek: ${w.example}`,
   };
 }
 
@@ -714,9 +640,6 @@ function buildTranslateStep(
       direction,
       prompt: w.word,
       speakPrompt: w.word,
-      visualWord: w.word,
-      visualTr: w.tr,
-      visualCategory: w.category,
       options,
       answerIndex,
       explanationTr: `"${w.word}" → "${w.tr}". Örnek: ${w.example}`,
@@ -733,9 +656,6 @@ function buildTranslateStep(
     badgeTr: 'Hedef Dildeki Karşılığı',
     direction,
     prompt: w.tr,
-    visualWord: w.word,
-    visualTr: w.tr,
-    visualCategory: w.category,
     options,
     answerIndex,
     explanationTr: `"${w.tr}" → "${w.word}". Örnek: ${w.example}`,
@@ -761,9 +681,6 @@ function buildListenStep(
     options,
     answerIndex,
     meaningTr: w.tr,
-    visualWord: w.word,
-    visualTr: w.tr,
-    visualCategory: w.category,
     explanationTr: `Duyduğun ifade: "${w.word}" (${w.tr}).`,
   };
 }
@@ -794,7 +711,6 @@ function buildMatchStep(
       id: `${id}-p${i}`,
       left: w.word,
       right: w.tr,
-      category: w.category,
     })),
   };
 }
@@ -805,8 +721,7 @@ function buildWordBankStep(
   promptTr: string,
   extraWords: string[],
   seed: number,
-  explanationTr: string,
-  visual?: ExpandedVocabWord
+  explanationTr: string
 ): DuolingoStep {
   const cleanTokens = splitSentenceTokens(sentence);
   const lowerTokens = new Set(cleanTokens.map((t) => t.toLowerCase()));
@@ -822,9 +737,6 @@ function buildWordBankStep(
     promptTr,
     targetSentence: cleanTokens.join(' '),
     speakSentence: sentence,
-    visualWord: visual?.word,
-    visualTr: visual?.tr,
-    visualCategory: visual?.category,
     tiles,
     explanationTr,
   };
@@ -859,9 +771,6 @@ function buildDynamicFillBlankFromWord(
     type: 'fill_blank',
     badgeTr: 'Boşluğu Doldur',
     sentence: blanked,
-    visualWord: w.word,
-    visualTr: w.tr,
-    visualCategory: w.category,
     options,
     answerIndex,
     explanationTr: `"${bare}" (${w.tr}) — ${w.exampleTr || w.example}`,
@@ -1034,8 +943,7 @@ export function buildCircleLessonSteps(
       promptTr,
       distractExtra,
       qSeed,
-      `Doğru cümle: ${picked.sentence}`,
-      picked.word
+      `Doğru cümle: ${picked.sentence}`
     );
   };
 
@@ -1088,16 +996,16 @@ export function buildCircleLessonSteps(
 
   switch (kind) {
     case 'vocab':
-      // 12 rich steps mixing intros, visuals, translations, listening, matching, fill-in & sentence building
+      // 12 rich steps mixing intros, translations, listening, matching, fill-in & sentence building
       return [
         buildVocabIntroStep(`${circle.id}-s1`, w[0], 'Yeni Sözcük 1'),
-        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 1, false),
+        buildTranslateStep(`${circle.id}-s2`, w[0], bank, 'to_target', seed + 1),
         buildVocabIntroStep(`${circle.id}-s3`, w[1], 'Yeni Sözcük 2'),
         buildTranslateStep(`${circle.id}-s4`, w[1], bank, 'to_tr', seed + 2),
         buildVocabIntroStep(`${circle.id}-s5`, w[2], 'Yeni Sözcük 3'),
         buildListenStep(`${circle.id}-s6`, w[2], bank, seed + 3),
         buildMatchStep(`${circle.id}-s7`, [w[0], w[1], w[2], w[3]], bank, seed + 4),
-        buildPictureChoiceStep(`${circle.id}-s8`, w[4], bank, seed + 5, true),
+        buildTranslateStep(`${circle.id}-s8`, w[4], bank, 'to_tr', seed + 5),
         buildTranslateStep(`${circle.id}-s9`, w[5], bank, 'to_target', seed + 6),
         buildAdaptiveFillBlank(`${circle.id}-s10`, w[6], seed + 7),
         buildMatchStep(`${circle.id}-s11`, [w[4], w[5], w[6], w[7]], bank, seed + 8),
@@ -1105,14 +1013,14 @@ export function buildCircleLessonSteps(
       ];
 
     case 'match':
-      // 12 steps centered on rapid pairing + visual recognition + audio + sentence check
+      // 12 steps centered on rapid pairing + translation + audio + sentence check
       return [
         buildMatchStep(`${circle.id}-s1`, [w[0], w[1], w[2], w[3]], bank, seed + 1),
-        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 2, false),
+        buildTranslateStep(`${circle.id}-s2`, w[0], bank, 'to_tr', seed + 2),
         buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_target', seed + 3),
         buildListenStep(`${circle.id}-s4`, w[2], bank, seed + 4),
         buildMatchStep(`${circle.id}-s5`, [w[4], w[5], w[6], w[7]], bank, seed + 5),
-        buildPictureChoiceStep(`${circle.id}-s6`, w[4], bank, seed + 6, true),
+        buildListenStep(`${circle.id}-s6`, w[4], bank, seed + 6),
         buildTranslateStep(`${circle.id}-s7`, w[5], bank, 'to_tr', seed + 7),
         buildAdaptiveFillBlank(`${circle.id}-s8`, w[6], seed + 8),
         buildListenStep(`${circle.id}-s9`, w[7], bank, seed + 9),
@@ -1122,16 +1030,16 @@ export function buildCircleLessonSteps(
       ];
 
     case 'listen':
-      // 12 ear-training & visual reinforcement steps
+      // 12 ear-training & recall reinforcement steps
       return [
         buildListenStep(`${circle.id}-s1`, w[0], bank, seed + 1),
-        buildPictureChoiceStep(`${circle.id}-s2`, w[1], bank, seed + 2, false),
+        buildTranslateStep(`${circle.id}-s2`, w[1], bank, 'to_target', seed + 2),
         buildListenStep(`${circle.id}-s3`, w[2], bank, seed + 3),
         buildTranslateStep(`${circle.id}-s4`, w[3], bank, 'to_tr', seed + 4),
         buildMatchStep(`${circle.id}-s5`, [w[0], w[1], w[2], w[3]], bank, seed + 5),
         buildListenStep(`${circle.id}-s6`, w[4], bank, seed + 6),
         buildAdaptiveWordBank(`${circle.id}-s7`, seed + 7),
-        buildPictureChoiceStep(`${circle.id}-s8`, w[5], bank, seed + 8, true),
+        buildTranslateStep(`${circle.id}-s8`, w[5], bank, 'to_tr', seed + 8),
         buildListenStep(`${circle.id}-s9`, w[6], bank, seed + 9),
         buildAdaptiveFillBlank(`${circle.id}-s10`, w[7], seed + 10),
         buildMatchStep(`${circle.id}-s11`, [w[4], w[5], w[6], w[7]], bank, seed + 11),
@@ -1139,7 +1047,7 @@ export function buildCircleLessonSteps(
       ];
 
     case 'grammar':
-      // 12 steps: rule tip, grammar checks, dynamic blanks, visuals, translations, matching & word banks
+      // 12 steps: rule tip, grammar checks, dynamic blanks, translations, matching & word banks
       return [
         {
           id: `${circle.id}-s1`,
@@ -1154,7 +1062,7 @@ export function buildCircleLessonSteps(
         buildUnitFillBlank(`${circle.id}-s3`, seed + 2),
         buildTranslateStep(`${circle.id}-s4`, w[1], bank, 'to_target', seed + 3),
         buildAdaptiveWordBank(`${circle.id}-s5`, seed + 4, true),
-        buildPictureChoiceStep(`${circle.id}-s6`, w[2], bank, seed + 5, false),
+        buildTranslateStep(`${circle.id}-s6`, w[2], bank, 'to_tr', seed + 5),
         buildGrammarQuizStep(`${circle.id}-s7`, 1, w[3], seed + 6),
         buildAdaptiveFillBlank(`${circle.id}-s8`, w[4], seed + 7),
         buildListenStep(`${circle.id}-s9`, w[5], bank, seed + 8),
@@ -1167,7 +1075,7 @@ export function buildCircleLessonSteps(
       // 12 sentence-construction & contextual practice steps
       return [
         buildAdaptiveWordBank(`${circle.id}-s1`, seed + 1, true),
-        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 2, false),
+        buildListenStep(`${circle.id}-s2`, w[0], bank, seed + 2),
         buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_target', seed + 3),
         buildAdaptiveWordBank(`${circle.id}-s4`, seed + 4),
         buildAdaptiveFillBlank(`${circle.id}-s5`, w[2], seed + 5),
@@ -1184,13 +1092,13 @@ export function buildCircleLessonSteps(
       // 12 reading comprehension + unit vocabulary reinforcement steps
       return [
         buildDynamicReading(`${circle.id}-s1`, seed),
-        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 2, false),
+        buildTranslateStep(`${circle.id}-s2`, w[0], bank, 'to_target', seed + 2),
         buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_tr', seed + 3),
         buildDynamicReading(`${circle.id}-s4`, seed + 1),
         buildListenStep(`${circle.id}-s5`, w[2], bank, seed + 5),
         buildMatchStep(`${circle.id}-s6`, [w[0], w[1], w[2], w[3]], bank, seed + 6),
         buildAdaptiveFillBlank(`${circle.id}-s7`, w[4], seed + 7),
-        buildPictureChoiceStep(`${circle.id}-s8`, w[5], bank, seed + 8, true),
+        buildListenStep(`${circle.id}-s8`, w[5], bank, seed + 8),
         buildAdaptiveWordBank(`${circle.id}-s9`, seed + 9),
         buildTranslateStep(`${circle.id}-s10`, w[6], bank, 'to_target', seed + 10),
         buildMatchStep(`${circle.id}-s11`, [w[4], w[5], w[6], w[7]], bank, seed + 11),
@@ -1202,7 +1110,7 @@ export function buildCircleLessonSteps(
       return [
         buildDynamicSpeaking(`${circle.id}-s1`, seed),
         buildListenStep(`${circle.id}-s2`, w[0], bank, seed + 2),
-        buildPictureChoiceStep(`${circle.id}-s3`, w[1], bank, seed + 3, false),
+        buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_tr', seed + 3),
         buildDynamicSpeaking(`${circle.id}-s4`, seed + 1),
         buildTranslateStep(`${circle.id}-s5`, w[2], bank, 'to_target', seed + 5),
         buildWordBankStep(
@@ -1215,7 +1123,7 @@ export function buildCircleLessonSteps(
         ),
         buildMatchStep(`${circle.id}-s7`, [w[0], w[1], w[2], w[3]], bank, seed + 7),
         buildListenStep(`${circle.id}-s8`, w[4], bank, seed + 8),
-        buildPictureChoiceStep(`${circle.id}-s9`, w[5], bank, seed + 9, true),
+        buildTranslateStep(`${circle.id}-s9`, w[5], bank, 'to_target', seed + 9),
         buildAdaptiveFillBlank(`${circle.id}-s10`, w[6], seed + 10),
         buildTranslateStep(`${circle.id}-s11`, w[7], bank, 'to_tr', seed + 11),
         buildAdaptiveWordBank(`${circle.id}-s12`, seed + 12),
@@ -1225,13 +1133,13 @@ export function buildCircleLessonSteps(
       // 13 fast-paced mixed mastery steps across the entire 100+ word pool
       return [
         buildMatchStep(`${circle.id}-s1`, [w[0], w[1], w[2], w[3]], bank, seed + 1),
-        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 2, false),
+        buildTranslateStep(`${circle.id}-s2`, w[0], bank, 'to_target', seed + 2),
         buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_tr', seed + 3),
         buildListenStep(`${circle.id}-s4`, w[2], bank, seed + 4),
         buildAdaptiveFillBlank(`${circle.id}-s5`, w[3], seed + 5),
         buildTranslateStep(`${circle.id}-s6`, w[4], bank, 'to_target', seed + 6),
         buildMatchStep(`${circle.id}-s7`, [w[4], w[5], w[6], w[7]], bank, seed + 7),
-        buildPictureChoiceStep(`${circle.id}-s8`, w[5], bank, seed + 8, true),
+        buildListenStep(`${circle.id}-s8`, w[5], bank, seed + 8),
         buildAdaptiveWordBank(`${circle.id}-s9`, seed + 9),
         buildListenStep(`${circle.id}-s10`, w[8], bank, seed + 10),
         buildUnitFillBlank(`${circle.id}-s11`, seed + 11),
@@ -1244,12 +1152,12 @@ export function buildCircleLessonSteps(
       // 14 grand unit finale steps covering every skill type
       return [
         buildMatchStep(`${circle.id}-s1`, [w[0], w[1], w[2], w[3]], bank, seed + 1),
-        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 2, false),
+        buildTranslateStep(`${circle.id}-s2`, w[0], bank, 'to_target', seed + 2),
         buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_tr', seed + 3),
         buildListenStep(`${circle.id}-s4`, w[2], bank, seed + 4),
         buildGrammarQuizStep(`${circle.id}-s5`, 0, w[3], seed + 5),
         buildDynamicReading(`${circle.id}-s6`, seed),
-        buildPictureChoiceStep(`${circle.id}-s7`, w[4], bank, seed + 6, true),
+        buildTranslateStep(`${circle.id}-s7`, w[4], bank, 'to_tr', seed + 6),
         buildAdaptiveFillBlank(`${circle.id}-s8`, w[5], seed + 7),
         buildDynamicSpeaking(`${circle.id}-s9`, seed),
         buildMatchStep(`${circle.id}-s10`, [w[6], w[7], w[8], w[9]], bank, seed + 8),

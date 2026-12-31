@@ -20,7 +20,6 @@ import {
   type DuolingoStep,
 } from '../data/cefrDuolingoEngine';
 import { speakText, stopSpeaking } from '../lib/audio';
-import { VocabVisual } from './VocabVisual';
 
 function makeRandomSeed(): number {
   return Math.floor(Math.random() * 1_000_000_000) + (Date.now() % 100_000);
@@ -161,7 +160,6 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
     }
     if (
       currentStep.type === 'translate_choice' ||
-      currentStep.type === 'picture_choice' ||
       currentStep.type === 'listening_pick' ||
       currentStep.type === 'fill_blank' ||
       currentStep.type === 'reading_mini' ||
@@ -207,7 +205,6 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
     // Evaluate choice-based steps
     if (
       currentStep.type === 'translate_choice' ||
-      currentStep.type === 'picture_choice' ||
       currentStep.type === 'listening_pick' ||
       currentStep.type === 'fill_blank' ||
       currentStep.type === 'reading_mini' ||
@@ -223,14 +220,11 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
       if (
         isOk &&
         (currentStep.type === 'translate_choice' ||
-          currentStep.type === 'picture_choice' ||
           currentStep.type === 'listening_pick')
       ) {
         speakText(
           currentStep.type === 'listening_pick'
             ? currentStep.audioText
-            : currentStep.type === 'picture_choice'
-            ? currentStep.speakWord
             : currentStep.direction === 'to_target'
             ? currentStep.options[currentStep.answerIndex]
             : currentStep.prompt,
@@ -325,7 +319,6 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
         ['1', '2', '3', '4'].includes(e.key) &&
         currentStep &&
         (currentStep.type === 'translate_choice' ||
-          currentStep.type === 'picture_choice' ||
           currentStep.type === 'listening_pick' ||
           currentStep.type === 'fill_blank' ||
           currentStep.type === 'reading_mini' ||
@@ -541,14 +534,6 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
             {/* 1. VOCAB INTRO CARD */}
             {currentStep.type === 'vocab_intro' && (
               <div className="bg-white border-2 border-slate-200 border-b-4 rounded-3xl p-7 sm:p-10 text-center space-y-5 shadow-sm">
-                <div className="flex justify-center">
-                  <VocabVisual
-                    word={currentStep.word}
-                    tr={currentStep.tr}
-                    category={currentStep.category}
-                    size="lg"
-                  />
-                </div>
                 <p className="text-xs font-bold uppercase tracking-widest text-teal-600">
                   {currentStep.pos}
                 </p>
@@ -642,96 +627,19 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
               </div>
             )}
 
-            {/* 2B. PICTURE CHOICE */}
-            {currentStep.type === 'picture_choice' && (
-              <div className="space-y-6">
-                <div className="bg-white border-2 border-slate-200 rounded-3xl p-6 sm:p-8 text-center space-y-4">
-                  <p className="text-xs font-bold uppercase tracking-wider text-teal-600">
-                    {currentStep.promptTr}
-                  </p>
-                  <div className="flex justify-center">
-                    <VocabVisual
-                      word={currentStep.visualWord}
-                      tr={currentStep.visualTr}
-                      category={currentStep.visualCategory}
-                      size="lg"
-                      className="scale-105"
-                    />
-                  </div>
-                  {feedback.status !== 'idle' && (
-                    <div className="flex items-center justify-center gap-2 pt-1 animate-fade-up">
-                      <button
-                        type="button"
-                        onClick={() => speakText(currentStep.speakWord, circle.lang, 0.92)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E0F2F4] text-[#065666] text-xs font-bold hover:bg-[#065666] hover:text-white cursor-pointer"
-                      >
-                        <Volume2 className="w-4 h-4" />
-                        {currentStep.speakWord}
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {currentStep.options.map((opt, idx) => {
-                    const picked = selectedOption === idx;
-                    const showRight = feedback.status !== 'idle' && idx === currentStep.answerIndex;
-                    const showWrong = feedback.status === 'wrong' && picked && !showRight;
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        disabled={feedback.status !== 'idle'}
-                        onClick={() => {
-                          setSelectedOption(idx);
-                          if (currentStep.promptTr.includes('kelimeyi')) {
-                            speakText(opt, circle.lang, 0.95);
-                          }
-                        }}
-                        className={`p-4 sm:p-5 rounded-2xl border-2 border-b-4 text-left font-bold text-base transition cursor-pointer ${
-                          showRight
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
-                            : showWrong
-                            ? 'bg-rose-50 border-rose-500 text-rose-900'
-                            : picked
-                            ? 'bg-sky-50 border-sky-500 text-sky-900'
-                            : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50 hover:border-slate-300'
-                        }`}
-                      >
-                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 text-slate-500 text-xs font-extrabold mr-3">
-                          {idx + 1}
-                        </span>
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
             {/* 3. TRANSLATE CHOICE */}
             {currentStep.type === 'translate_choice' && (
               <div className="space-y-6">
                 <div className="bg-white border-2 border-slate-200 rounded-3xl p-6 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-4 min-w-0">
-                    {currentStep.visualWord && (
-                      <VocabVisual
-                        word={currentStep.visualWord}
-                        tr={currentStep.visualTr}
-                        category={currentStep.visualCategory}
-                        size="md"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-500 uppercase mb-1">
-                        {currentStep.direction === 'to_tr'
-                          ? 'Türkçe karşılığını seç'
-                          : `${circle.lang === 'en' ? 'İngilizce' : 'Almanca'} karşılığını seç`}
-                      </p>
-                      <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 break-words">
-                        {currentStep.prompt}
-                      </h2>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-500 uppercase mb-1">
+                      {currentStep.direction === 'to_tr'
+                        ? 'Türkçe karşılığını seç'
+                        : `${circle.lang === 'en' ? 'İngilizce' : 'Almanca'} karşılığını seç`}
+                    </p>
+                    <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 break-words">
+                      {currentStep.prompt}
+                    </h2>
                   </div>
                   {currentStep.speakPrompt && (
                     <button
@@ -810,16 +718,6 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
                   <p className="text-xs font-semibold text-slate-500">
                     Anlam ipucu: <span className="text-[#065666]">{currentStep.meaningTr}</span>
                   </p>
-                  {feedback.status !== 'idle' && currentStep.visualWord && (
-                    <div className="flex justify-center pt-1 animate-pop-in">
-                      <VocabVisual
-                        word={currentStep.visualWord}
-                        tr={currentStep.visualTr}
-                        category={currentStep.visualCategory}
-                        size="md"
-                      />
-                    </div>
-                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -873,7 +771,7 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
                           type="button"
                           disabled={done}
                           onClick={() => handleMatchLeft(p.id, p.left)}
-                          className={`w-full p-2.5 sm:p-3 rounded-2xl border-2 border-b-4 font-bold text-sm sm:text-base transition cursor-pointer flex items-center gap-2.5 text-left ${
+                          className={`w-full p-4 rounded-2xl border-2 border-b-4 font-bold text-sm sm:text-base transition cursor-pointer ${
                             done
                               ? 'bg-emerald-50 border-emerald-200 text-emerald-400 cursor-default opacity-60'
                               : active
@@ -881,13 +779,7 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
                               : 'bg-white border-slate-200 text-slate-900 hover:bg-slate-50'
                           }`}
                         >
-                          <VocabVisual
-                            word={p.left}
-                            tr={p.right}
-                            category={p.category}
-                            size="sm"
-                          />
-                          <span className="truncate">{p.left}</span>
+                          {p.left}
                         </button>
                       );
                     })}
@@ -922,23 +814,13 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
             {currentStep.type === 'word_bank' && (
               <div className="space-y-6">
                 <div className="bg-white border-2 border-slate-200 rounded-3xl p-6 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    {currentStep.visualWord && (
-                      <VocabVisual
-                        word={currentStep.visualWord}
-                        tr={currentStep.visualTr}
-                        category={currentStep.visualCategory}
-                        size="sm"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold uppercase text-slate-500 mb-1">
-                        {currentStep.promptTr}
-                      </p>
-                      <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900">
-                        Sözcüklere dokunarak doğru sıraya diz
-                      </h2>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold uppercase text-slate-500 mb-1">
+                      {currentStep.promptTr}
+                    </p>
+                    <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900">
+                      Sözcüklere dokunarak doğru sıraya diz
+                    </h2>
                   </div>
                   <button
                     type="button"
@@ -1004,24 +886,13 @@ export const DuolingoLessonModal: React.FC<DuolingoLessonModalProps> = ({
             {/* 7. FILL BLANK */}
             {currentStep.type === 'fill_blank' && (
               <div className="space-y-6">
-                <div className="bg-white border-2 border-slate-200 rounded-3xl p-6 sm:p-7 flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-bold uppercase text-indigo-600 mb-2">
-                      Boşluğa en uygun sözcüğü seç
-                    </p>
-                    <h2 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900 leading-relaxed">
-                      {currentStep.sentence}
-                    </h2>
-                  </div>
-                  {feedback.status !== 'idle' && currentStep.visualWord && (
-                    <VocabVisual
-                      word={currentStep.visualWord}
-                      tr={currentStep.visualTr}
-                      category={currentStep.visualCategory}
-                      size="md"
-                      className="animate-pop-in"
-                    />
-                  )}
+                <div className="bg-white border-2 border-slate-200 rounded-3xl p-6 sm:p-7">
+                  <p className="text-xs font-bold uppercase text-indigo-600 mb-2">
+                    Boşluğa en uygun sözcüğü seç
+                  </p>
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900 leading-relaxed">
+                    {currentStep.sentence}
+                  </h2>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {currentStep.options.map((opt, idx) => {
