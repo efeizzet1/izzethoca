@@ -20,6 +20,7 @@ import { BusinessEnglishPage } from './components/BusinessEnglishPage';
 import { ResourcesPage } from './components/ResourcesPage';
 import { LeaderboardPage } from './components/LeaderboardPage';
 import { TeacherClassesPage } from './components/TeacherClassesPage';
+import { AboutPage, type AboutSection } from './components/AboutPage';
 import { getUnitByKey } from './data/curriculum';
 
 function AppShell() {
@@ -31,6 +32,7 @@ function AppShell() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthModalMode>('login');
   const [authReason, setAuthReason] = useState<string | undefined>(undefined);
+  const [aboutSection, setAboutSection] = useState<AboutSection>('about');
 
   useEffect(() => {
     if (profile?.selectedGrade) {
@@ -40,10 +42,22 @@ function AppShell() {
 
   const navigate = (nextView: AppView) => {
     setView(nextView);
+    if (nextView === 'about') {
+      setAboutSection('about');
+    }
     if (nextView !== 'lesson') {
       setActiveUnit(null);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenAbout = (section: AboutSection) => {
+    setAboutSection(section);
+    setView('about');
+    setActiveUnit(null);
+    if (section === 'about') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleGradeChange = (grade: GradeLevel) => {
@@ -224,9 +238,10 @@ function AppShell() {
             onNavigateAssignment={handleNavigateAssignment}
           />
         )}
+        {view === 'about' && <AboutPage section={aboutSection} />}
       </main>
 
-      <Footer onNavigate={navigate} />
+      <Footer onNavigate={navigate} onOpenAbout={handleOpenAbout} />
 
       <AuthModal
         open={authModalOpen || needsOnboarding}

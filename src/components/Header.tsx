@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogIn, Menu, Sparkles, User as UserIcon, UserPlus, X } from 'lucide-react';
+import { ChevronDown, Gamepad2, LogIn, Menu, User as UserIcon, UserPlus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { LanguageFlag } from './LanguageFlag';
+import { IzzetHocaLogo } from './IzzetHocaLogo';
 import type { AppView } from '../types';
 
 interface HeaderProps {
@@ -17,15 +19,15 @@ const PRIMARY_NAV: { view: AppView; label: string }[] = [
   { view: 'school_high', label: 'Lise' },
   { view: 'english', label: 'İngilizce' },
   { view: 'german', label: 'Almanca' },
+  { view: 'worksheets', label: 'Worksheets' },
   { view: 'exams', label: 'Sınavlar' },
-  { view: 'tools', label: 'Araçlar' },
 ];
 
-const MORE_NAV: { view: AppView; label: string }[] = [
+const MORE_NAV_STATIC: { view: AppView; label: string }[] = [
+  { view: 'tools', label: 'Araçlar' },
   { view: 'grammar', label: 'Dil Bilgisi' },
   { view: 'business', label: 'İş İngilizcesi' },
   { view: 'resources', label: 'Kaynaklar' },
-  { view: 'worksheets', label: 'Çalışma Kağıtları' },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -37,6 +39,7 @@ export const Header: React.FC<HeaderProps> = ({
   const { user, profile, isTeacher } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -55,30 +58,38 @@ export const Header: React.FC<HeaderProps> = ({
     setMoreOpen(false);
   };
 
-  const isMoreActive = MORE_NAV.some((item) => item.view === currentView);
+  const moreNav: { view: AppView; label: string }[] = [
+    { view: 'classes', label: isTeacher ? 'Sınıflarım' : 'Ödevlerim' },
+    ...MORE_NAV_STATIC,
+  ];
+
+  const isMoreActive = moreNav.some((item) => item.view === currentView);
 
   return (
-    <header className="sticky top-0 z-40 bg-[#F1F6F8]/95 backdrop-blur">
-      <div className="page-container h-16 flex items-center justify-between gap-2 xl:gap-3">
+    <header className="sticky top-0 z-40 bg-[#E5EEF1]/95 backdrop-blur">
+      <div className="page-container h-[78px] flex items-center justify-between gap-2 xl:gap-3">
         <button
           onClick={() => handleNav('home')}
-          className="flex items-center gap-2 shrink-0 whitespace-nowrap group cursor-pointer"
+          className="flex items-center gap-2.5 shrink-0 whitespace-nowrap group cursor-pointer"
         >
-          <span className="w-9 h-9 rounded-xl bg-[#065666] text-white font-display font-bold text-sm flex items-center justify-center shadow-sm group-hover:bg-[#04414D] transition-colors">
-            İH
+          <span className="relative w-[54px] h-[62px] sm:w-[60px] sm:h-[68px] rounded-[50%] bg-[#D2E2E7] text-[#065666] font-display font-bold text-base flex items-center justify-center overflow-hidden shrink-0 transition-colors group-hover:bg-[#C6DAE1]">
+            {!avatarError ? (
+              <img
+                src="/src/assets/images/izzet_hoca_frameless_1798368706763.jpg"
+                alt="İzzet Hoca"
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarError(true)}
+                className="absolute -top-2 sm:-top-2.5 left-1/2 -translate-x-[53%] w-[345%] max-w-none h-auto mix-blend-multiply pointer-events-none select-none"
+              />
+            ) : (
+              'İH'
+            )}
           </span>
-          <span className="flex flex-col items-start leading-tight">
-            <span className="font-display font-bold text-[15px] xl:text-[16px] 2xl:text-[18px] text-slate-900 tracking-tight">
-              İzzet Hoca
-            </span>
-            <span className="text-[11px] font-medium text-[#065666] hidden min-[1600px]:block">
-              Yabancı Dil Platformu
-            </span>
-          </span>
+          <IzzetHocaLogo className="transition-transform group-hover:scale-[1.02]" />
         </button>
 
         <nav className="hidden xl:flex items-center gap-1 2xl:gap-1.5">
-          {[...PRIMARY_NAV, { view: 'leaderboard' as AppView, label: 'Sıralamalar' }, { view: 'classes' as AppView, label: isTeacher ? 'Sınıflarım' : 'Ödevlerim' }].map((item) => {
+          {[...PRIMARY_NAV, { view: 'leaderboard' as AppView, label: 'Sıralamalar' }].map((item) => {
             const active = currentView === item.view;
             const isPrimary = item.view === 'school_primary';
 
@@ -87,13 +98,61 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   key={item.view}
                   onClick={() => handleNav(item.view)}
-                  className={`h-9 px-2 2xl:px-3 rounded-2xl inline-flex items-center gap-1 text-[11.5px] 2xl:text-[13px] font-extrabold transition-all whitespace-nowrap shrink-0 cursor-pointer border-2 border-b-[4px] ${
+                  className={`h-9 px-2.5 2xl:px-3.5 rounded-xl inline-flex items-center text-[11.5px] 2xl:text-[13px] font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer border border-b-[3px] ${
                     active
-                      ? 'bg-gradient-to-r from-[#F59E0B] to-[#EA580C] text-white border-[#B45309] border-b-[#9A3412] shadow-md ring-2 ring-[#FDE047]'
-                      : 'bg-gradient-to-r from-[#FEF08A] via-[#FDE047] to-[#FDBA74] text-[#78350F] border-[#F59E0B] border-b-[#D97706] shadow-sm hover:from-[#FDE047] hover:to-[#FB923C] hover:-translate-y-0.5'
+                      ? 'bg-[#B88C4A] text-white border-[#9B7338] border-b-[#7F5C29] shadow-xs'
+                      : 'bg-[#F7EFE0] text-[#6E4E1B] border-[#E0CEAC] border-b-[#C8AF82] hover:bg-[#F1E5CE]'
                   }`}
                 >
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  {item.label}
+                </button>
+              );
+            }
+
+            if (item.view === 'school_middle') {
+              return (
+                <button
+                  key={item.view}
+                  onClick={() => handleNav(item.view)}
+                  className={`h-9 px-2.5 2xl:px-3.5 rounded-xl inline-flex items-center text-[11.5px] 2xl:text-[13px] font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer border border-b-[3px] ${
+                    active
+                      ? 'bg-[#4E769C] text-white border-[#3D6080] border-b-[#2F4B66] shadow-xs'
+                      : 'bg-[#E9F0F7] text-[#284866] border-[#C2D4E6] border-b-[#9CB7D2] hover:bg-[#DCE7F2]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            }
+
+            if (item.view === 'worksheets') {
+              return (
+                <button
+                  key={item.view}
+                  onClick={() => handleNav(item.view)}
+                  className={`h-9 px-2 2xl:px-3 rounded-xl inline-flex items-center text-[11px] 2xl:text-[13px] font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer border border-b-[3px] ${
+                    active
+                      ? 'bg-[#417263] text-white border-[#335C50] border-b-[#28493F] shadow-xs'
+                      : 'bg-[#EAF2EE] text-[#284E43] border-[#BDD3C8] border-b-[#9AB8AA] hover:bg-[#DCEAE3]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            }
+
+            if (item.view === 'games') {
+              return (
+                <button
+                  key={item.view}
+                  onClick={() => handleNav(item.view)}
+                  className={`h-9 px-2 2xl:px-3 rounded-xl inline-flex items-center gap-1.5 text-[11px] 2xl:text-[13px] font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
+                    active
+                      ? 'bg-[#065666] text-white border-[#065666] shadow-sm ring-2 ring-[#F59E0B]/70'
+                      : 'bg-[#E6F2F4] text-[#065666] border-[#0D9488]/45 shadow-xs hover:bg-[#D5E9EE] hover:border-[#065666]/70'
+                  }`}
+                >
+                  <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
                   {item.label}
                 </button>
               );
@@ -103,12 +162,15 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 key={item.view}
                 onClick={() => handleNav(item.view)}
-                className={`h-9 px-2 2xl:px-3 rounded-lg inline-flex items-center text-[11.5px] 2xl:text-[13px] border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`h-9 px-1.5 2xl:px-2.5 rounded-lg inline-flex items-center gap-1 text-[11px] 2xl:text-[13px] border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#065666] text-white border-[#065666] font-bold shadow-sm ring-2 ring-[#F59E0B]/70'
                     : 'bg-white text-slate-800 border-slate-200/90 font-semibold hover:bg-[#E6F2F4] hover:border-[#065666]/50 hover:text-[#065666]'
                 }`}
               >
+                {(item.view === 'english' || item.view === 'german') && (
+                  <LanguageFlag lang={item.view === 'english' ? 'en' : 'de'} size="xs" />
+                )}
                 {item.label}
               </button>
             );
@@ -135,7 +197,7 @@ export const Header: React.FC<HeaderProps> = ({
                 role="menu"
                 className="absolute right-0 top-[44px] w-52 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50"
               >
-                {MORE_NAV.map((item) => {
+                {moreNav.map((item) => {
                   const active = currentView === item.view;
                   return (
                     <button
@@ -155,6 +217,17 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             )}
           </div>
+
+          <button
+            onClick={() => handleNav('about')}
+            className={`h-9 px-1.5 2xl:px-2.5 rounded-lg inline-flex items-center text-[11px] 2xl:text-[13px] border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              currentView === 'about'
+                ? 'bg-[#065666] text-white border-[#065666] font-bold shadow-sm ring-2 ring-[#F59E0B]/70'
+                : 'bg-white text-slate-800 border-slate-200/90 font-semibold hover:bg-[#E6F2F4] hover:border-[#065666]/50 hover:text-[#065666]'
+            }`}
+          >
+            Hakkımızda
+          </button>
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -168,8 +241,8 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <UserIcon className="w-4 h-4" />
-              <span className="hidden sm:inline max-w-[100px] truncate">
-                {profile?.displayName || user.displayName || 'Profilim'}
+              <span className="hidden sm:inline max-w-[120px] truncate">
+                {profile?.username || (profile?.displayName && !profile.displayName.includes('@') ? profile.displayName : 'Profilim')}
               </span>
             </button>
           ) : (
@@ -219,7 +292,6 @@ export const Header: React.FC<HeaderProps> = ({
           {[
             ...PRIMARY_NAV,
             { view: 'leaderboard' as AppView, label: 'Sıralamalar' },
-            { view: 'classes' as AppView, label: isTeacher ? 'Sınıflarım' : 'Ödevlerim' },
           ].map((item) => {
             const active = currentView === item.view;
             if (item.view === 'school_primary') {
@@ -227,13 +299,58 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   key={item.view}
                   onClick={() => handleNav(item.view)}
-                  className={`w-full text-left px-3.5 py-2.5 rounded-2xl text-sm font-extrabold inline-flex items-center gap-2 border-2 border-b-[4px] transition-all ${
+                  className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-bold inline-flex items-center border border-b-[3px] transition-all ${
                     active
-                      ? 'bg-gradient-to-r from-[#F59E0B] to-[#EA580C] text-white border-[#B45309] border-b-[#9A3412] shadow-md'
-                      : 'bg-gradient-to-r from-[#FEF08A] via-[#FDE047] to-[#FDBA74] text-[#78350F] border-[#F59E0B] border-b-[#D97706] shadow-sm'
+                      ? 'bg-[#B88C4A] text-white border-[#9B7338] border-b-[#7F5C29]'
+                      : 'bg-[#F7EFE0] text-[#6E4E1B] border-[#E0CEAC] border-b-[#C8AF82]'
                   }`}
                 >
-                  <Sparkles className="w-4 h-4 shrink-0" />
+                  {item.label}
+                </button>
+              );
+            }
+            if (item.view === 'school_middle') {
+              return (
+                <button
+                  key={item.view}
+                  onClick={() => handleNav(item.view)}
+                  className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-bold inline-flex items-center border border-b-[3px] transition-all ${
+                    active
+                      ? 'bg-[#4E769C] text-white border-[#3D6080] border-b-[#2F4B66]'
+                      : 'bg-[#E9F0F7] text-[#284866] border-[#C2D4E6] border-b-[#9CB7D2]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            }
+            if (item.view === 'worksheets') {
+              return (
+                <button
+                  key={item.view}
+                  onClick={() => handleNav(item.view)}
+                  className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-bold inline-flex items-center border border-b-[3px] transition-all ${
+                    active
+                      ? 'bg-[#417263] text-white border-[#335C50] border-b-[#28493F]'
+                      : 'bg-[#EAF2EE] text-[#284E43] border-[#BDD3C8] border-b-[#9AB8AA]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            }
+            if (item.view === 'games') {
+              return (
+                <button
+                  key={item.view}
+                  onClick={() => handleNav(item.view)}
+                  className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-bold inline-flex items-center gap-2 border transition-colors ${
+                    active
+                      ? 'bg-[#065666] text-white border-[#065666]'
+                      : 'bg-[#E6F2F4] text-[#065666] border-[#0D9488]/45 hover:bg-[#D5E9EE]'
+                  }`}
+                >
+                  <Gamepad2 className="w-4 h-4 shrink-0" />
                   {item.label}
                 </button>
               );
@@ -242,12 +359,15 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 key={item.view}
                 onClick={() => handleNav(item.view)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-lg text-sm border transition-colors ${
+                className={`w-full text-left px-3.5 py-2.5 rounded-lg text-sm border inline-flex items-center gap-2 transition-colors ${
                   active
                     ? 'bg-[#065666] text-white border-[#065666] font-bold'
                     : 'bg-slate-50 text-slate-800 border-slate-200 font-semibold hover:bg-[#E6F2F4]'
                 }`}
               >
+                {(item.view === 'english' || item.view === 'german') && (
+                  <LanguageFlag lang={item.view === 'english' ? 'en' : 'de'} size="sm" />
+                )}
                 {item.label}
               </button>
             );
@@ -255,7 +375,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="pt-2 pb-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 px-2 border-t border-slate-100 mt-2">
             Diğer
           </div>
-          {MORE_NAV.map((item) => {
+          {moreNav.map((item) => {
             const active = currentView === item.view;
             return (
               <button
@@ -271,6 +391,16 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             );
           })}
+          <button
+            onClick={() => handleNav('about')}
+            className={`w-full text-left px-3.5 py-2.5 rounded-lg text-sm border transition-colors ${
+              currentView === 'about'
+                ? 'bg-[#065666] text-white border-[#065666] font-bold'
+                : 'bg-slate-50 text-slate-800 border-slate-200 font-semibold hover:bg-[#E6F2F4]'
+            }`}
+          >
+            Hakkımızda
+          </button>
           {!user && (
             <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 mt-2 sm:hidden">
               <button

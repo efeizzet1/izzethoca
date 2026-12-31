@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { safePublicLabel } from '../lib/userDisplay';
 import {
   createAssignment,
   createClass,
@@ -229,7 +230,7 @@ export const TeacherClassesPage: React.FC<TeacherClassesPageProps> = ({
     try {
       const created = await createClass({
         teacherUid: user.uid,
-        teacherName: profile?.displayName || user.displayName || 'Öğretmen',
+        teacherName: profile?.username || safePublicLabel(profile?.displayName, 'Öğretmen'),
         name: className.trim(),
         gradeLevel: classGrade,
         schoolStage: gradeToStage(classGrade),
@@ -598,7 +599,9 @@ export const TeacherClassesPage: React.FC<TeacherClassesPageProps> = ({
                                     : 'bg-slate-100 text-slate-600';
                                 return (
                                   <tr key={m.uid}>
-                                    <td className="py-3 pr-4 font-bold text-[#0F172A]">{m.displayName}</td>
+                                    <td className="py-3 pr-4 font-bold text-[#0F172A]">
+                                      {safePublicLabel(m.displayName, 'Öğrenci')}
+                                    </td>
                                     <td className="py-3 px-3 tabular-nums text-[#475569]">
                                       {done} / {assignments.length}
                                     </td>
@@ -847,7 +850,7 @@ export const TeacherClassesPage: React.FC<TeacherClassesPageProps> = ({
               const joined = await joinClassByCode({
                 code: joinCodeInput.trim(),
                 studentUid: user.uid,
-                studentName: profile?.displayName || user.displayName || 'Öğrenci',
+                studentName: profile?.username || safePublicLabel(profile?.displayName, 'Öğrenci'),
                 studentGrade: (profile?.selectedGrade as GradeLevel) || 5,
                 studentXp: profile?.xp ?? 0,
               });
@@ -989,7 +992,7 @@ export const TeacherClassesPage: React.FC<TeacherClassesPageProps> = ({
                                   classId: activeEnrollment.classId,
                                   assignmentId: a.id,
                                   studentUid: user.uid,
-                                  studentName: profile?.displayName || user.displayName || 'Öğrenci',
+                                  studentName: profile?.username || safePublicLabel(profile?.displayName, 'Öğrenci'),
                                   status: 'completed',
                                   score: 100,
                                 });

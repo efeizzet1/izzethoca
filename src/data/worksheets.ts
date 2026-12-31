@@ -88,12 +88,16 @@ function buildWorksheetQuestions(grade: GradeLevel, themeIndex: number): Workshe
 
 export const BUILTIN_WORKSHEETS: WorksheetItem[] = ALL_GRADES.flatMap((grade) => {
   const units = getUnitsByGrade(grade);
+  const group: WorksheetItem['group'] =
+    grade <= 4 ? 'primary' : grade <= 8 ? 'middle' : 'high';
   return units.map((unit, idx) => {
     const tNum = unit.themeNumber ?? unit.unitNumber;
     const tTitle = unit.themeTitleEn ?? unit.titleEn;
     return {
       id: `ws_${unit.unitKey}`,
       grade,
+      lang: 'en',
+      group,
       themeNumber: tNum,
       themeLabel: `${getUnitDisplayLabel(grade, tNum)}: ${tTitle}`,
       title: `${tTitle} Çalışma Kağıdı`,

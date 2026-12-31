@@ -6,7 +6,8 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "description": "Firebase Auth UID matching document ID." },
-        "displayName": { "type": "string", "description": "Learner or teacher display name." },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_.]+$", "description": "Unique lowercase public handle chosen at signup/onboarding (never an email)." },
+        "displayName": { "type": "string", "description": "Public display name (mirrors username so emails are never shown in lists)." },
         "selectedGrade": { "type": "integer", "description": "Selected class grade (2-12)." },
         "role": { "type": "string", "enum": ["student", "teacher", "member"], "description": "Account role chosen at sign-up or onboarding." },
         "fullName": { "type": "string", "maxLength": 80, "description": "Full name (required for student accounts)." },
@@ -252,6 +253,18 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "grade", "unitNumber", "title", "category", "durationMinutes", "questions", "teacherNote", "createdBy", "createdAt", "updatedAt"]
+    },
+    "UsernameIndex": {
+      "title": "Username Lookup Index",
+      "description": "Exact-ID lookup mapping a unique lowercase username to UID and email for username+password sign-in (list disallowed).",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_.]+$" },
+        "uid": { "type": "string" },
+        "email": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "uid", "email", "createdAt"]
     }
   },
   "firestore": {
@@ -306,6 +319,10 @@
     "/customWorksheets/{worksheetId}": {
       "schema": { "$ref": "#/entities/CustomWorksheet" },
       "description": "Publicly readable printable worksheets published by admin."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameIndex" },
+      "description": "Unique lowercase username lookup index for login resolution and uniqueness enforcement. List disallowed."
     }
   }
 }

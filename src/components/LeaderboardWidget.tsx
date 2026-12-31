@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Award, ChevronRight, Flame, Trophy } from 'lucide-react';
 import { fetchLeaderboard, type LeaderboardSortField } from '../lib/classroomApi';
 import { useAuth } from '../context/AuthContext';
+import { safePublicLabel } from '../lib/userDisplay';
 import type { GradeLevel, LeaderboardEntry, SchoolStage } from '../types';
 
 interface LeaderboardWidgetProps {
@@ -67,7 +68,7 @@ export const LeaderboardWidget: React.FC<LeaderboardWidgetProps> = ({
     fetchLeaderboard({ orderByField, grade, schoolStage, maxResults })
       .then((data) => {
         if (!active) return;
-        setEntries(data);
+        setEntries(data.filter((entry) => entry.xp > 0 && getEntryXp(entry, orderByField) > 0));
         setLoading(false);
       })
       .catch(() => {
@@ -141,8 +142,8 @@ export const LeaderboardWidget: React.FC<LeaderboardWidgetProps> = ({
         {!loading && !error && entries.length === 0 && (
           <div className="rounded-xl bg-slate-50 px-3 py-5 text-center space-y-1.5">
             <Award className="mx-auto h-6 w-6 text-slate-400" />
-            <p className="text-xs font-bold text-slate-700">Henüz sıralamada kimse yok</p>
-            <p className="text-[11px] text-slate-500">Giriş yapıp XP toplayarak ilk sırayı al!</p>
+            <p className="text-xs font-bold text-slate-700">Henüz XP kazanan kimse yok</p>
+            <p className="text-[11px] text-slate-500">Sıralamada görünmek için ilk XP&apos;ni kazan!</p>
           </div>
         )}
 
@@ -173,7 +174,15 @@ export const LeaderboardWidget: React.FC<LeaderboardWidgetProps> = ({
                   </span>
                   <div className="min-w-0">
                     <div className="truncate text-xs font-bold text-[#0F172A]">
-                      {entry.displayName} {isMe ? '(Sen)' : ''}
+                      {safePublicLabel(
+                        entry.displayName,
+                        entry.role === 'teacher'
+                          ? 'Öğretmen'
+                          : entry.role === 'member'
+                          ? 'Üye'
+                          : 'Öğrenci'
+                      )}{' '}
+                      {isMe ? '(Sen)' : ''}
                     </div>
                     <div className="flex items-center gap-2 text-[10px] font-medium text-[#64748B]">
                       <span>

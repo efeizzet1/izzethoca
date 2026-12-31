@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   CheckCircle2,
   Disc3,
-  FileDown,
   Gamepad2,
   Grid3X3,
   Hash,
@@ -26,14 +26,13 @@ import type { GradeLevel, VocabItem } from '../types';
 import { GRADE_META, getUnitDisplayLabel, getUnitsByGrade, LEVEL_GROUPS } from '../data/curriculum';
 import { WORD_BANK, WORD_DECKS } from '../data/wordBank';
 import { speakEnglish } from '../lib/audio';
-import { downloadVocabListPdf } from '../lib/pdfGenerator';
 import { isSfxMuted, playCorrect, playFlip, playWin, playWrong, setSfxMuted } from '../lib/soundFx';
 import { WheelGame } from './games/WheelGame';
 import { WordSearchGame } from './games/WordSearchGame';
 import { SentenceBuilderGame } from './games/SentenceBuilderGame';
 import { DuelGame } from './games/DuelGame';
 import { OddOneOutGame } from './games/OddOneOutGame';
-import { XoxWordGame } from './games/XoxWordGame';
+import { TicTacToe3DGame } from './games/TicTacToe3DGame';
 
 type GameMode =
   | 'memory'
@@ -101,9 +100,8 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
   const [sourceMode, setSourceMode] = useState<'curriculum' | 'bank'>('curriculum');
   const [selectedDeck, setSelectedDeck] = useState<string>('all');
   const [selectedTheme, setSelectedTheme] = useState<'all' | number>('all');
-  const [mode, setMode] = useState<GameMode>('memory');
+  const [mode, setMode] = useState<GameMode | null>(null);
   const [smartboard, setSmartboard] = useState(false);
-  const [downloadingVocab, setDownloadingVocab] = useState(false);
   const [muted, setMuted] = useState<boolean>(() => isSfxMuted());
 
   const arenaRef = useRef<HTMLDivElement>(null);
@@ -185,11 +183,6 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
 
   const simpleItems = useMemo(
     () => wordPool.map((w) => ({ en: w.word, tr: w.tr })),
-    [wordPool]
-  );
-
-  const xoxItems = useMemo(
-    () => wordPool.map((w) => ({ en: w.word, tr: w.tr, example: w.exampleEn })),
     [wordPool]
   );
 
@@ -433,34 +426,6 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
     }
   };
 
-  const handleDownloadVocab = async () => {
-    setDownloadingVocab(true);
-    try {
-      const heading =
-        sourceMode === 'bank'
-          ? activeDeckMeta?.label || 'Özel Paket'
-          : selectedTheme === 'all'
-            ? `All ${GRADE_META[selectedGrade].labelPrefix === 'Unit' ? 'Units' : 'Themes'} (${selectedGrade}th Grade)`
-            : `${getUnitDisplayLabel(selectedGrade, selectedTheme)}: ${units.find((u) => (u.themeNumber ?? u.unitNumber) === selectedTheme)?.themeTitleEn ?? units.find((u) => (u.themeNumber ?? u.unitNumber) === selectedTheme)?.titleEn ?? ''}`;
-      await downloadVocabListPdf(
-        selectedGrade,
-        heading,
-        wordPool.map((w) => ({
-          word: w.word,
-          phonetic: w.phonetic,
-          tr: w.tr,
-          exampleEn: w.exampleEn,
-          themeLabel:
-            sourceMode === 'bank'
-              ? w.themeTitleEn
-              : getUnitDisplayLabel(selectedGrade, w.themeNumber),
-        }))
-      );
-    } finally {
-      setDownloadingVocab(false);
-    }
-  };
-
   const toggleSmartboard = () => {
     setSmartboard((prev) => !prev);
   };
@@ -471,217 +436,491 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
     setSfxMuted(next);
   };
 
-  const gameTabs: { id: GameMode; label: string; desc: string; icon: typeof Layers }[] = [
-    { id: 'memory', label: 'Hafıza Kartları', desc: 'Çiftleri eşleştir', icon: Layers },
-    { id: 'hangman', label: 'Kelime Tahmini', desc: 'Harfleri bul', icon: Heart },
-    { id: 'speed', label: 'Hızlı Test (60 sn)', desc: 'Süreye karşı yarış', icon: Zap },
-    { id: 'scramble', label: 'Harf Karıştırma', desc: 'Kelimeyi diz', icon: Shuffle },
-    { id: 'wheel', label: 'Harf Çarkı', desc: 'Çevir ve tahmin et', icon: Disc3 },
-    { id: 'wordsearch', label: 'Harf Avı', desc: 'Tabloda kelime bul', icon: Grid3X3 },
-    { id: 'sentence', label: 'Cümle Atölyesi', desc: 'Kelimeleri sıraya diz', icon: ListOrdered },
-    { id: 'duel', label: 'İkili Düello', desc: '2 kişilik yarış', icon: Swords },
-    { id: 'odd', label: 'Farklıyı Seç', desc: 'Anlam dışı kelime', icon: Sparkles },
-    { id: 'xox', label: 'XOX Sözcük', desc: 'Strateji ve bilgi', icon: Hash },
+  const gameTabs: {
+    id: GameMode;
+    label: string;
+    desc: string;
+    icon: typeof Layers;
+    cardBg: string;
+    cardBorder: string;
+    cardHover: string;
+    iconBoxBg: string;
+    titleColor: string;
+    descColor: string;
+    tagClass: string;
+    tagLabel: string;
+    stageAccentBar: string;
+    stageBorder: string;
+    stageHeaderBg: string;
+    backBtnClass: string;
+    iconBadgeBg: string;
+  }[] = [
+    {
+      id: 'xox',
+      label: 'Tic Tac Toe',
+      desc: '3×3 & 5×5 Turnuva',
+      icon: Hash,
+      cardBg: 'bg-[#ECEBF7]',
+      cardBorder: 'border-[#CFCBE6] border-b-[#ABA4CE]',
+      cardHover: 'hover:bg-[#E4E2F3]',
+      iconBoxBg: 'bg-[#6A639E]',
+      titleColor: 'text-[#2E2A52]',
+      descColor: 'text-[#57517C]',
+      tagClass: 'bg-[#DEDBF0] text-[#453F73]',
+      tagLabel: 'POPÜLER',
+      stageAccentBar: 'bg-[#9E98C8]',
+      stageBorder: 'border-[#D5D1E8]',
+      stageHeaderBg: 'bg-[#F2F1FA]',
+      backBtnClass: 'border-[#C5C0DE] text-[#3F3A6A] hover:bg-[#6A639E] hover:text-white hover:border-[#6A639E]',
+      iconBadgeBg: 'bg-[#6A639E]',
+    },
+    {
+      id: 'memory',
+      label: 'Hafıza Kartları',
+      desc: 'Çiftleri eşleştir',
+      icon: Layers,
+      cardBg: 'bg-[#E7F2EE]',
+      cardBorder: 'border-[#C2DDD3] border-b-[#9DC5B7]',
+      cardHover: 'hover:bg-[#DDECE7]',
+      iconBoxBg: 'bg-[#4E8473]',
+      titleColor: 'text-[#1E3B32]',
+      descColor: 'text-[#42665B]',
+      tagClass: 'bg-[#D5E7E0] text-[#2F594C]',
+      tagLabel: 'EŞLEŞTİR',
+      stageAccentBar: 'bg-[#8FBBAE]',
+      stageBorder: 'border-[#C7DDD5]',
+      stageHeaderBg: 'bg-[#EEF6F3]',
+      backBtnClass: 'border-[#B4D1C6] text-[#2C5548] hover:bg-[#4E8473] hover:text-white hover:border-[#4E8473]',
+      iconBadgeBg: 'bg-[#4E8473]',
+    },
+    {
+      id: 'hangman',
+      label: 'Kelime Tahmini',
+      desc: 'Harfleri bul',
+      icon: Heart,
+      cardBg: 'bg-[#F5EBEB]',
+      cardBorder: 'border-[#E2C8C8] border-b-[#CFA6A6]',
+      cardHover: 'hover:bg-[#EFE1E1]',
+      iconBoxBg: 'bg-[#9E626B]',
+      titleColor: 'text-[#47252B]',
+      descColor: 'text-[#6E474E]',
+      tagClass: 'bg-[#EAD9D9] text-[#6B3B43]',
+      tagLabel: 'KLASİK',
+      stageAccentBar: 'bg-[#C99EA4]',
+      stageBorder: 'border-[#E1CCCC]',
+      stageHeaderBg: 'bg-[#F8F1F1]',
+      backBtnClass: 'border-[#D7B9B9] text-[#63363E] hover:bg-[#9E626B] hover:text-white hover:border-[#9E626B]',
+      iconBadgeBg: 'bg-[#9E626B]',
+    },
+    {
+      id: 'speed',
+      label: 'Hızlı Test (60 sn)',
+      desc: 'Süreye karşı yarış',
+      icon: Zap,
+      cardBg: 'bg-[#F7EFE5]',
+      cardBorder: 'border-[#E4D0B8] border-b-[#CEB08E]',
+      cardHover: 'hover:bg-[#F2E7D8]',
+      iconBoxBg: 'bg-[#AE7B4B]',
+      titleColor: 'text-[#4A2E14]',
+      descColor: 'text-[#735131]',
+      tagClass: 'bg-[#EDE0CE] text-[#6E4722]',
+      tagLabel: 'HIZLI',
+      stageAccentBar: 'bg-[#CFAF8E]',
+      stageBorder: 'border-[#E3D1BC]',
+      stageHeaderBg: 'bg-[#FAF4ED]',
+      backBtnClass: 'border-[#D8BE9F] text-[#65411F] hover:bg-[#AE7B4B] hover:text-white hover:border-[#AE7B4B]',
+      iconBadgeBg: 'bg-[#AE7B4B]',
+    },
+    {
+      id: 'scramble',
+      label: 'Harf Karıştırma',
+      desc: 'Kelimeyi diz',
+      icon: Shuffle,
+      cardBg: 'bg-[#E9EFF5]',
+      cardBorder: 'border-[#C4D3E2] border-b-[#9EB7CE]',
+      cardHover: 'hover:bg-[#DFE8F1]',
+      iconBoxBg: 'bg-[#527799]',
+      titleColor: 'text-[#1F3448]',
+      descColor: 'text-[#435E78]',
+      tagClass: 'bg-[#D8E4EE] text-[#35526E]',
+      tagLabel: 'ZEKA',
+      stageAccentBar: 'bg-[#95B0C9]',
+      stageBorder: 'border-[#C8D6E4]',
+      stageHeaderBg: 'bg-[#F0F5F9]',
+      backBtnClass: 'border-[#B4C8DB] text-[#2E4B66] hover:bg-[#527799] hover:text-white hover:border-[#527799]',
+      iconBadgeBg: 'bg-[#527799]',
+    },
+    {
+      id: 'wheel',
+      label: 'Harf Çarkı',
+      desc: 'Çevir ve tahmin et',
+      icon: Disc3,
+      cardBg: 'bg-[#F1EBF4]',
+      cardBorder: 'border-[#D8C7DF] border-b-[#BFA4CA]',
+      cardHover: 'hover:bg-[#E9E0EE]',
+      iconBoxBg: 'bg-[#7F608D]',
+      titleColor: 'text-[#382342]',
+      descColor: 'text-[#5E476A]',
+      tagClass: 'bg-[#E4D9EA] text-[#543A61]',
+      tagLabel: 'ŞANS',
+      stageAccentBar: 'bg-[#B59DC0]',
+      stageBorder: 'border-[#DACBE0]',
+      stageHeaderBg: 'bg-[#F5F1F7]',
+      backBtnClass: 'border-[#CBB4D4] text-[#4E355B] hover:bg-[#7F608D] hover:text-white hover:border-[#7F608D]',
+      iconBadgeBg: 'bg-[#7F608D]',
+    },
+    {
+      id: 'wordsearch',
+      label: 'Harf Avı',
+      desc: 'Tabloda kelime bul',
+      icon: Grid3X3,
+      cardBg: 'bg-[#EEF2E6]',
+      cardBorder: 'border-[#D2DAC0] border-b-[#B5C19B]',
+      cardHover: 'hover:bg-[#E5ECDA]',
+      iconBoxBg: 'bg-[#6F8049]',
+      titleColor: 'text-[#303A1C]',
+      descColor: 'text-[#536038]',
+      tagClass: 'bg-[#E0E7D1] text-[#47542B]',
+      tagLabel: 'BULMACA',
+      stageAccentBar: 'bg-[#A9B78D]',
+      stageBorder: 'border-[#D4DBC4]',
+      stageHeaderBg: 'bg-[#F3F6EE]',
+      backBtnClass: 'border-[#C2CCA9] text-[#414D26] hover:bg-[#6F8049] hover:text-white hover:border-[#6F8049]',
+      iconBadgeBg: 'bg-[#6F8049]',
+    },
+    {
+      id: 'sentence',
+      label: 'Cümle Atölyesi',
+      desc: 'Kelimeleri sıraya diz',
+      icon: ListOrdered,
+      cardBg: 'bg-[#E6F1F3]',
+      cardBorder: 'border-[#BDD5DA] border-b-[#96BCC3]',
+      cardHover: 'hover:bg-[#DCEAEF]',
+      iconBoxBg: 'bg-[#48808C]',
+      titleColor: 'text-[#1B383F]',
+      descColor: 'text-[#3E5F67]',
+      tagClass: 'bg-[#D3E6EA] text-[#2D555E]',
+      tagLabel: 'ATÖLYE',
+      stageAccentBar: 'bg-[#8FB5BD]',
+      stageBorder: 'border-[#C4D9DD]',
+      stageHeaderBg: 'bg-[#EEF5F7]',
+      backBtnClass: 'border-[#AECBD1] text-[#294F58] hover:bg-[#48808C] hover:text-white hover:border-[#48808C]',
+      iconBadgeBg: 'bg-[#48808C]',
+    },
+    {
+      id: 'duel',
+      label: 'İkili Düello',
+      desc: '2 kişilik yarış',
+      icon: Swords,
+      cardBg: 'bg-[#F6ECE7]',
+      cardBorder: 'border-[#E3CBBF] border-b-[#CEAA99]',
+      cardHover: 'hover:bg-[#F0E2DB]',
+      iconBoxBg: 'bg-[#A56654]',
+      titleColor: 'text-[#47261E]',
+      descColor: 'text-[#6E483E]',
+      tagClass: 'bg-[#EBDBD3] text-[#6D3E31]',
+      tagLabel: 'VERSUS',
+      stageAccentBar: 'bg-[#C99F91]',
+      stageBorder: 'border-[#E2CEC3]',
+      stageHeaderBg: 'bg-[#F9F2EE]',
+      backBtnClass: 'border-[#D8BBAF] text-[#63382C] hover:bg-[#A56654] hover:text-white hover:border-[#A56654]',
+      iconBadgeBg: 'bg-[#A56654]',
+    },
+    {
+      id: 'odd',
+      label: 'Farklıyı Seç',
+      desc: 'Anlam dışı kelime',
+      icon: Sparkles,
+      cardBg: 'bg-[#F4F0E6]',
+      cardBorder: 'border-[#DDD4BC] border-b-[#C5B796]',
+      cardHover: 'hover:bg-[#ECE6D7]',
+      iconBoxBg: 'bg-[#8C7A50]',
+      titleColor: 'text-[#3B321C]',
+      descColor: 'text-[#5E5236]',
+      tagClass: 'bg-[#E9E2D0] text-[#544729]',
+      tagLabel: 'DİKKAT',
+      stageAccentBar: 'bg-[#BEB08E]',
+      stageBorder: 'border-[#DED6C1]',
+      stageHeaderBg: 'bg-[#F8F5EE]',
+      backBtnClass: 'border-[#CFC3A6] text-[#4E4226] hover:bg-[#8C7A50] hover:text-white hover:border-[#8C7A50]',
+      iconBadgeBg: 'bg-[#8C7A50]',
+    },
   ];
+
+  const activeGameMeta = mode ? gameTabs.find((t) => t.id === mode) ?? null : null;
+
+  const openGame = (gameId: GameMode) => {
+    setMode(gameId);
+    if (!smartboard) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (arenaRef.current) {
+      arenaRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const closeGame = () => {
+    setMode(null);
+    if (!smartboard) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (arenaRef.current) {
+      arenaRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const usesWordPool = Boolean(
+    mode && mode !== 'xox' && mode !== 'sentence' && mode !== 'odd'
+  );
+
+  // ==================== GAMES HUB VIEW ====================
+  if (!mode || !activeGameMeta) {
+    return (
+      <div
+        ref={arenaRef}
+        className={`${
+          smartboard
+            ? 'fixed inset-0 z-50 bg-[#F4F7F9] overflow-y-auto p-4 sm:p-8'
+            : 'page-container py-10 sm:py-12'
+        }`}
+      >
+        {/* Minimal Top Action Bar */}
+        <div className="animate-fade-up flex items-center justify-end pb-4">
+          <button
+            type="button"
+            onClick={toggleSmartboard}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] transition-colors cursor-pointer"
+          >
+            {smartboard ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            {smartboard ? 'Tam Ekrandan Çık' : 'Akıllı Tahta Modu'}
+          </button>
+        </div>
+
+        {/* Source Switcher + Grade / Deck Controls */}
+        <div className="space-y-4 animate-fade-up-delay-1">
+          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setSourceMode('curriculum')}
+              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                sourceMode === 'curriculum'
+                  ? 'bg-[#065666] text-white'
+                  : 'text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              Sınıf Üniteleri (2–12)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceMode('bank')}
+              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                sourceMode === 'bank'
+                  ? 'bg-[#065666] text-white'
+                  : 'text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              Özel Paketler
+            </button>
+          </div>
+
+          {sourceMode === 'curriculum' ? (
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div
+                role="tablist"
+                aria-label="Oyun sınıf seçimi"
+                className="flex items-center gap-1.5 overflow-x-auto pb-1"
+              >
+                {LEVEL_GROUPS.map((group, groupIdx) => (
+                  <div key={group.id} className="flex items-center gap-1.5 shrink-0">
+                    {groupIdx > 0 && (
+                      <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="text-xs font-mono text-slate-500 whitespace-nowrap shrink-0 px-1.5">
+                      {group.labelTr}
+                    </span>
+                    {group.grades.map((grade) => {
+                      const active = grade === selectedGrade;
+                      return (
+                        <button
+                          key={grade}
+                          role="tab"
+                          aria-selected={active}
+                          type="button"
+                          onClick={() => onChangeGrade(grade)}
+                          className={`px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#065666] text-white'
+                              : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          {grade}. Sınıf
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+
+              <select
+                aria-label="Ünite/Tema filtresi"
+                value={selectedTheme}
+                onChange={(e) =>
+                  setSelectedTheme(e.target.value === 'all' ? 'all' : Number(e.target.value))
+                }
+                className="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-800 lg:min-w-[270px]"
+              >
+                <option value="all">
+                  All {GRADE_META[selectedGrade].labelPrefix === 'Unit' ? 'Units' : 'Themes'} ({wordPool.length} words)
+                </option>
+                {units.map((u) => (
+                  <option key={u.unitKey} value={u.themeNumber ?? u.unitNumber}>
+                    {getUnitDisplayLabel(selectedGrade, u.themeNumber ?? u.unitNumber)}: {u.themeTitleEn ?? u.titleEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {WORD_DECKS.map((deck) => {
+                const active = deck.id === selectedDeck;
+                return (
+                  <button
+                    key={deck.id}
+                    type="button"
+                    onClick={() => setSelectedDeck(deck.id)}
+                    className={`px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#065666] text-white'
+                        : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    {deck.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* 10 Soft Muted-Tone Game Cards (Tic Tac Toe top-left) */}
+        <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 animate-fade-up-delay-2">
+          {gameTabs.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => openGame(tab.id)}
+                className={`group text-left p-5 rounded-2xl ${tab.cardBg} ${tab.cardHover} border border-b-4 ${tab.cardBorder} shadow-xs hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 transition-all cursor-pointer flex flex-col justify-between min-h-[154px]`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`w-11 h-11 rounded-xl ${tab.iconBoxBg} text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform`}>
+                    <Icon className="w-5 h-5" />
+                  </span>
+                  <span className={`text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-md ${tab.tagClass}`}>
+                    {tab.tagLabel}
+                  </span>
+                </div>
+
+                <div className="mt-5">
+                  <p className={`font-display text-[17px] font-bold tracking-tight leading-snug ${tab.titleColor}`}>
+                    {tab.label}
+                  </p>
+                  <p className={`text-xs font-medium mt-1 ${tab.descColor}`}>
+                    {tab.desc}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== FOCUSED SINGLE-GAME PAGE VIEW ====================
+  const ActiveIcon = activeGameMeta.icon;
 
   return (
     <div
       ref={arenaRef}
       className={`${
         smartboard
-          ? 'fixed inset-0 z-50 bg-[#F4F7F9] overflow-y-auto p-4 sm:p-8'
-          : 'page-container py-10 sm:py-12'
+          ? 'fixed inset-0 z-50 bg-[#F4F7F9] overflow-y-auto p-4 sm:p-6'
+          : 'page-container py-6 sm:py-8'
       }`}
     >
-      {/* Header */}
-      <div className="animate-fade-up flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-slate-200">
-        <div>
-          <p className="text-xs font-mono text-[#065666] tabular-nums">
-            Üyeliksiz Açık · Akıllı Tahta Uyumlu · {wordPool.length} Kelime
-          </p>
-          <h1 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-slate-900">
-            Sözcük Arenası
-          </h1>
-          <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-2xl">
-            {sourceMode === 'bank'
-              ? activeDeckMeta?.description ||
-                'Özgün kelime paketleriyle 10 farklı etkileşimli oyunda yarışarak pratik yap.'
-              : activeThemeObj
-                ? `${getUnitDisplayLabel(selectedGrade, activeThemeObj.themeNumber ?? activeThemeObj.unitNumber)}: ${activeThemeObj.themeTitleEn ?? activeThemeObj.titleEn} kelimeleriyle oyna veya kelime listesini PDF indir.`
-                : `10 farklı oyunla sınıf ünitelerini ya da özel kelime paketlerini akıllı tahtada veya bireysel olarak çalış.`}
-          </p>
+      {/* Top Bar: Left Back Button + Selected Game Badge | Right Audio / Smartboard */}
+      <div
+        className={`rounded-2xl border ${activeGameMeta.stageBorder} ${activeGameMeta.stageHeaderBg} px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={closeGame}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border font-bold text-sm transition-colors cursor-pointer shrink-0 shadow-xs ${activeGameMeta.backBtnClass}`}
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Oyunlar
+          </button>
+
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className={`w-9 h-9 rounded-xl ${activeGameMeta.iconBadgeBg} text-white flex items-center justify-center shrink-0 shadow-sm`}
+            >
+              <ActiveIcon className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-base sm:text-lg font-extrabold text-slate-900 truncate leading-tight">
+                {activeGameMeta.label}
+              </p>
+              {usesWordPool ? (
+                <p className="text-[11px] font-medium text-slate-600 truncate">
+                  {topicLabel} · {wordPool.length} kelime
+                </p>
+              ) : (
+                <p className="text-[11px] font-medium text-slate-600 truncate">
+                  {activeGameMeta.desc}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={toggleMute}
             aria-label={muted ? 'Ses efektlerini aç' : 'Ses efektlerini kapat'}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
           >
             {muted ? (
               <VolumeX className="w-4 h-4 text-slate-500" />
             ) : (
               <Volume2 className="w-4 h-4 text-[#065666]" />
             )}
-            {muted ? 'Sessiz' : 'Ses Açık'}
-          </button>
-          <button
-            type="button"
-            disabled={downloadingVocab}
-            onClick={handleDownloadVocab}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60"
-          >
-            <FileDown className="w-4 h-4 text-[#065666]" />
-            {downloadingVocab ? 'Hazırlanıyor…' : 'Kelime Listesi PDF'}
+            <span className="hidden sm:inline">{muted ? 'Sessiz' : 'Ses'}</span>
           </button>
           <button
             type="button"
             onClick={toggleSmartboard}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#065666] text-white text-sm font-semibold hover:bg-[#04414D] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#065666] text-white text-xs sm:text-sm font-semibold hover:bg-[#04414D] transition-colors cursor-pointer"
           >
             {smartboard ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            {smartboard ? 'Tam Ekrandan Çık' : 'Akıllı Tahta Modu'}
+            <span className="hidden sm:inline">{smartboard ? 'Çık' : 'Akıllı Tahta'}</span>
           </button>
         </div>
       </div>
 
-      {/* Source Switcher + Grade / Deck Controls */}
-      <div className="mt-6 space-y-4 animate-fade-up-delay-1">
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
-          <button
-            type="button"
-            onClick={() => setSourceMode('curriculum')}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
-              sourceMode === 'curriculum'
-                ? 'bg-[#065666] text-white'
-                : 'text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            Sınıf Üniteleri (2–12)
-          </button>
-          <button
-            type="button"
-            onClick={() => setSourceMode('bank')}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
-              sourceMode === 'bank'
-                ? 'bg-[#065666] text-white'
-                : 'text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            Özel Paketler
-          </button>
-        </div>
-
-        {sourceMode === 'curriculum' ? (
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div
-              role="tablist"
-              aria-label="Oyun sınıf seçimi"
-              className="flex items-center gap-1.5 overflow-x-auto pb-1"
-            >
-              {LEVEL_GROUPS.map((group, groupIdx) => (
-                <div key={group.id} className="flex items-center gap-1.5 shrink-0">
-                  {groupIdx > 0 && (
-                    <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
-                  )}
-                  <span className="text-xs font-mono text-slate-500 whitespace-nowrap shrink-0 px-1.5">
-                    {group.labelTr}
-                  </span>
-                  {group.grades.map((grade) => {
-                    const active = grade === selectedGrade;
-                    return (
-                      <button
-                        key={grade}
-                        role="tab"
-                        aria-selected={active}
-                        type="button"
-                        onClick={() => onChangeGrade(grade)}
-                        className={`px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#065666] text-white'
-                            : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
-                        }`}
-                      >
-                        {grade}. Sınıf
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-
-            <select
-              aria-label="Ünite/Tema filtresi"
-              value={selectedTheme}
-              onChange={(e) =>
-                setSelectedTheme(e.target.value === 'all' ? 'all' : Number(e.target.value))
-              }
-              className="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-800 lg:min-w-[270px]"
-            >
-              <option value="all">
-                All {GRADE_META[selectedGrade].labelPrefix === 'Unit' ? 'Units' : 'Themes'} ({wordPool.length} words)
-              </option>
-              {units.map((u) => (
-                <option key={u.unitKey} value={u.themeNumber ?? u.unitNumber}>
-                  {getUnitDisplayLabel(selectedGrade, u.themeNumber ?? u.unitNumber)}: {u.themeTitleEn ?? u.titleEn}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {WORD_DECKS.map((deck) => {
-              const active = deck.id === selectedDeck;
-              return (
-                <button
-                  key={deck.id}
-                  type="button"
-                  onClick={() => setSelectedDeck(deck.id)}
-                  className={`px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#065666] text-white'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  {deck.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 10 Game Mode Selector Cards */}
-      <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 animate-fade-up-delay-2">
-        {gameTabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = mode === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setMode(tab.id)}
-              className={`card-lift text-left p-4 rounded-xl border transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[#065666] text-white border-[#065666]'
-                  : 'bg-white text-slate-800 border-slate-200 hover:border-[#065666]'
-              }`}
-            >
-              <Icon className={`w-5 h-5 ${active ? 'text-white' : 'text-[#065666]'}`} />
-              <p className="mt-2.5 font-display text-sm sm:text-base font-bold">
-                {tab.label}
-              </p>
-              <p className={`text-xs mt-0.5 ${active ? 'text-white/80' : 'text-slate-500'}`}>
-                {tab.desc}
-              </p>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ACTIVE GAME STAGE */}
-      <div className="mt-6 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs animate-fade-up">
+      {/* ACTIVE GAME STAGE (framed in the game's custom vibrant theme) */}
+      <div
+        className={`mt-5 bg-white border-2 ${activeGameMeta.stageBorder} rounded-2xl overflow-hidden shadow-sm ${
+          mode === 'xox' ? '' : 'animate-fade-up'
+        }`}
+      >
+        <div
+          aria-hidden="true"
+          className={`h-2 w-full bg-gradient-to-r ${activeGameMeta.stageAccentBar}`}
+        />
+        <div className="p-5 sm:p-7">
         {/* === 1. MEMORY MATCH === */}
         {mode === 'memory' && (
           <div>
@@ -1142,7 +1381,8 @@ export function GamesPage({ selectedGrade, onChangeGrade }: GamesPageProps) {
         {mode === 'sentence' && <SentenceBuilderGame />}
         {mode === 'duel' && <DuelGame items={simpleItems} topicLabel={topicLabel} />}
         {mode === 'odd' && <OddOneOutGame />}
-        {mode === 'xox' && <XoxWordGame items={xoxItems} topicLabel={topicLabel} />}
+        {mode === 'xox' && <TicTacToe3DGame />}
+        </div>
       </div>
     </div>
   );

@@ -13,8 +13,10 @@ import {
   RefreshCw,
   User,
   Calendar,
+  AtSign,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { normalizeUsername, validateUsernameFormat } from '../lib/userDisplay';
 import type { UserRole } from '../types';
 
 export type AuthModalMode = 'login' | 'signup';
@@ -40,6 +42,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 }) => {
   const {
     user,
+    profile,
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
@@ -54,6 +57,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
   const [role, setRole] = useState<UserRole>('student');
+  const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
   const [age, setAge] = useState('');
   const [email, setEmail] = useState('');
@@ -87,6 +91,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const isStudent = role === 'student';
   const isTeacherRole = role === 'teacher';
   const isMemberRole = role === 'member';
+  const needsRoleChoice = onboardingMode && !profile?.role;
+  const needsUsernameChoice = isSignup || (onboardingMode && !profile?.username);
 
   const switchMode = (next: AuthModalMode) => {
     setMode(next);
@@ -100,8 +106,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const validateUsernameField = (): { ok: boolean; normalized?: string } => {
+    if (!needsUsernameChoice) return { ok: true };
+    const check = validateUsernameFormat(username);
+    if (!check.ok) {
+      setLocalError(check.error || 'Lütfen geçerli bir kullanıcı adı belirleyin.');
+      return { ok: false };
+    }
+    return { ok: true, normalized: check.normalized };
+  };
+
   const validateStudentFields = (): { ok: boolean; cleanName?: string; cleanAge?: number } => {
-    if (!isStudent || (!isSignup && !onboardingMode)) {
+    const requiringStudent = isSignup || needsRoleChoice;
+    if (!isStudent || !requiringStudent) {
       return { ok: true };
     }
     const cleanName = fullName.replace(/\s+/g, ' ').trim();
@@ -123,8 +140,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setInfoMsg(null);
     clearAuthError();
 
-    const cleanEmail = email.trim().toLowerCase();
-    if (!EMAIL_REGEX.test(cleanEmail)) {
+    const identifier = email.trim();
+    if (!identifier) {
+      setLocalError(isSignup ? 'Lütfen geçerli bir e-posta adresi girin.' : 'Lütfen kullanıcı adı veya e-posta adresinizi girin.');
+      return;
+    }
+    if (isSignup && !EMAIL_REGEX.test(identifier.toLowerCase())) {
       setLocalError('Lütfen geçerli bir e-posta adresi girin.');
       return;
     }
@@ -134,18 +155,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     if (isSignup) {
+      const usernameCheck = validateUsernameField();
+      if (!usernameCheck.ok || !usernameCheck.normalized) return;
+
       const studentCheck = validateStudentFields();
       if (!studentCheck.ok) return;
 
+      const cleanEmail = identifier.toLowerCase();
       setSubmitting(true);
       try {
         const res = await signUpWithEmail({
           email: cleanEmail,
           password,
+          username: usernameCheck.normalized,
           role,
           schoolStage: 'middle',
           selectedGrade: 6,
-          displayName: cleanEmail,
+          displayName: usernameCheck.normalized,
           fullName: studentCheck.cleanName,
           age: studentCheck.cleanAge,
         });
@@ -153,8 +179,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           setVerificationStep(true);
           setInfoMsg(
             res.verificationSent
-              ? `Doğrulama bağlantısı ${cleanEmail} adresine gönderildi.`
-              : 'Hesabınız oluşturuldu. Doğrulama bağlantısını aşağıdan yeniden gönderebilirsiniz.'
+              ? `Doğrulama bağlantısı ${cleanEmail} adresine gönderildi. Gelen kutusunda göremiyorsanız Spam / Gereksiz klasörünü kontrol edin.`
+              : 'Hesabınız oluşturuldu ancak doğrulama e-postası gönderilemedi. Aşağıdan tekrar deneyebilir veya birkaç dakika sonra yeniden gönderebilirsiniz.'
           );
         }
       } finally {
@@ -163,10 +189,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    // Login mode
+    // Login mode (accepts username OR email)
     setSubmitting(true);
     try {
-      const res = await signInWithEmail({ email: cleanEmail, password });
+      const res = await signInWithEmail({ identifier, password });
       if (res.ok) {
         if (res.unverified) {
           setVerificationStep(true);
@@ -186,6 +212,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setInfoMsg(null);
     clearAuthError();
 
+    const usernameCheck = validateUsernameField();
+    if (!usernameCheck.ok) return;
+
     const studentCheck = validateStudentFields();
     if (!studentCheck.ok) return;
 
@@ -195,14 +224,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         role,
         schoolStage: 'middle' as const,
         selectedGrade: 6 as const,
+        username: usernameCheck.normalized,
         fullName: studentCheck.cleanName,
         age: studentCheck.cleanAge,
       };
       const ok = onboardingMode
         ? await completeOnboarding(payload)
-        : await signInWithGoogle(payload);
+        : await signInWithGoogle(isSignup ? payload : undefined);
       if (ok) {
-        onSuccess?.(role);
+        onSuccess?.(profile?.role || role);
         onClose();
       }
     } finally {
@@ -214,8 +244,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setLocalError(null);
     setInfoMsg(null);
     clearAuthError();
-    if (!EMAIL_REGEX.test(email.trim())) {
-      setLocalError('Şifre sıfırlamak için önce e-posta adresinizi yukarıdaki alana yazın.');
+    if (!email.trim()) {
+      setLocalError('Şifre sıfırlamak için önce kullanıcı adınızı veya e-posta adresinizi yukarıdaki alana yazın.');
       return;
     }
     setResetting(true);
@@ -273,7 +303,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     : 'bg-[#065666] border-[#04414D] hover:bg-[#04414D]';
 
   const submitLabel = onboardingMode
-    ? isTeacherRole
+    ? !needsRoleChoice
+      ? 'Kullanıcı Adını Kaydet ve Devam Et'
+      : isTeacherRole
       ? 'Öğretmen Panelini Aç'
       : isMemberRole
       ? 'Normal Üye Olarak Başla'
@@ -377,18 +409,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#065666]">
                 <ShieldCheck className="h-4 w-4" />
                 {onboardingMode
-                  ? 'Hesap Türünü Seç'
+                  ? !needsRoleChoice
+                    ? 'Kullanıcı Adı Belirle'
+                    : 'Hesabını Tamamla'
                   : isSignup
                   ? 'Yeni Hesap Oluştur'
                   : 'İzzet Hoca Giriş'}
               </div>
               <h2 id="auth-modal-title" className="font-display text-2xl font-extrabold text-slate-900">
                 {onboardingMode
-                  ? 'Nasıl devam etmek istiyorsun?'
+                  ? !needsRoleChoice
+                    ? 'Kullanıcı Adını Seç'
+                    : 'Nasıl devam etmek istiyorsun?'
                   : isSignup
                   ? 'Üye Ol'
                   : 'Giriş Yap'}
               </h2>
+              {onboardingMode && !profile?.username && (
+                <p className="mt-1 text-xs text-slate-600">
+                  Sıralamalarda ve sınıf listelerinde e-posta adresin yerine seçeceğin kullanıcı adı görünür.
+                </p>
+              )}
               {reasonText && !onboardingMode && (
                 <p className="mt-1 text-xs text-slate-600">{reasonText}</p>
               )}
@@ -422,7 +463,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
-            {/* Role Cards: 2 choices on Login, 3 choices on Signup / Onboarding */}
+            {/* Role Cards: 2 choices on Login, 3 choices on Signup / Onboarding (hidden if legacy user already has role) */}
+            {(!onboardingMode || needsRoleChoice) && (
             <div
               className={`mb-4 grid gap-2.5 ${
                 isLogin ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'
@@ -517,9 +559,43 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </button>
               )}
             </div>
+            )}
+
+            {/* Mandatory Username Field (Signup for Email/Google OR Onboarding when missing) */}
+            {needsUsernameChoice && (
+              <div className="mb-4 rounded-2xl border border-[#065666]/25 bg-[#E0F2F4]/40 p-3.5">
+                <label
+                  htmlFor="auth-username"
+                  className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#065666]"
+                >
+                  Kullanıcı Adı <span className="text-rose-500">*</span>
+                  <span className="ml-1 font-normal normal-case text-slate-500">(listelerde bu ad görünür)</span>
+                </label>
+                <div className="relative">
+                  <AtSign className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#065666]" />
+                  <input
+                    id="auth-username"
+                    type="text"
+                    maxLength={24}
+                    autoComplete="username"
+                    required
+                    value={username}
+                    onChange={(e) => {
+                      setUsername(normalizeUsername(e.target.value));
+                      if (localError) setLocalError(null);
+                    }}
+                    placeholder="orn: zeynep_6a"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:border-[#065666] focus:outline-none focus:ring-2 focus:ring-[#065666]/20"
+                  />
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-600">
+                  3–24 karakter: küçük İngilizce harf (a–z), rakam (0–9), nokta (.) veya alt çizgi (_).
+                </p>
+              </div>
+            )}
 
             {/* Required Student Info (Ad Soyad + Yaş) on Signup / Onboarding */}
-            {(isSignup || onboardingMode) && isStudent && (
+            {(isSignup || needsRoleChoice) && isStudent && (
               <div className="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-2xl border border-[#065666]/20 bg-[#E0F2F4]/35 p-3.5">
                 <div className="sm:col-span-2">
                   <label
@@ -573,7 +649,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
-            {/* Email & Password Form (Hidden only in onboardingMode) */}
+            {/* Email/Username & Password Form (Hidden only in onboardingMode) */}
             {!onboardingMode && (
               <form onSubmit={handleEmailSubmit} className="space-y-3 mb-4">
                 <div>
@@ -581,21 +657,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     htmlFor="auth-email"
                     className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500"
                   >
-                    E-posta Adresi <span className="font-normal normal-case text-slate-400">(kullanıcı adınız)</span>
+                    {isSignup ? 'E-posta Adresi' : 'Kullanıcı Adı veya E-posta'}
                   </label>
                   <div className="relative">
                     <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
                       id="auth-email"
-                      type="email"
-                      autoComplete="email"
+                      type={isSignup ? 'email' : 'text'}
+                      autoComplete={isSignup ? 'email' : 'username'}
                       required
                       value={email}
                       onChange={(e) => {
                         setEmail(e.target.value);
                         if (localError) setLocalError(null);
                       }}
-                      placeholder="ornek@mail.com"
+                      placeholder={isSignup ? 'ornek@mail.com' : 'kullanici_adi veya ornek@mail.com'}
                       className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#065666] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#065666]/20"
                     />
                   </div>
@@ -724,7 +800,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </button>
 
             <p className="mt-3 text-center text-[11px] text-slate-400">
-              Kullanıcı adınız otomatik olarak e-posta adresiniz olur; herkese açık sıralamalarda e-posta adresiniz gizli tutulur.
+              Sıralamalarda ve sınıf listelerinde yalnızca seçtiğiniz kullanıcı adı görünür; e-posta adresiniz herkese açık listelerde gizli tutulur.
             </p>
           </>
         )}

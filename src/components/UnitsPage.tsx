@@ -16,7 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { ALL_GRADES, GRADE_META, getUnitsByGrade } from '../data/curriculum';
 import { downloadVocabListPdf } from '../lib/pdfGenerator';
 import { speakText } from '../lib/audio';
-import { ProgressionTree } from './ProgressionTree';
+import { SchoolDuolingoPath } from './SchoolDuolingoPath';
 import { UnitVocabLab } from './UnitVocabLab';
 import { LeaderboardWidget } from './LeaderboardWidget';
 import type { CurriculumUnit, GradeLevel, SchoolStage, SkillNode } from '../types';
@@ -49,8 +49,8 @@ export const UnitsPage: React.FC<UnitsPageProps> = ({
   onStartUnit,
   onOpenAuth,
 }) => {
-  const { user, progressMap, nodeProgressMap, awardXp } = useAuth();
-  const [viewMode, setViewMode] = useState<'tree' | 'cards'>('tree');
+  const { user, progressMap, awardXp } = useAuth();
+  const [viewMode, setViewMode] = useState<'duolingo' | 'cards'>('duolingo');
   const [vocabModalUnit, setVocabModalUnit] = useState<CurriculumUnit | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
@@ -90,16 +90,6 @@ export const UnitsPage: React.FC<UnitsPageProps> = ({
     () => units.filter((u) => progressMap[u.unitKey]?.completed).length,
     [units, progressMap]
   );
-
-  const handleSelectNode = (node: SkillNode) => {
-    const unit = units.find((u) => node.id.startsWith(`${u.unitKey}_`));
-    if (!unit) return;
-    if (node.kind === 'vocab') {
-      setVocabModalUnit(unit);
-      return;
-    }
-    onStartUnit(unit);
-  };
 
   const handleDownloadPdf = async (unit: CurriculumUnit) => {
     setDownloadingKey(unit.unitKey);
@@ -181,11 +171,11 @@ export const UnitsPage: React.FC<UnitsPageProps> = ({
 
             <div className="flex flex-wrap items-center gap-2">
               <button
-                onClick={() => setViewMode('tree')}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold transition ${
+                onClick={() => setViewMode('duolingo')}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
                   isPrimary ? 'rounded-2xl' : 'rounded-xl'
                 } ${
-                  viewMode === 'tree'
+                  viewMode === 'duolingo'
                     ? isPrimary
                       ? 'bg-amber-500 text-white shadow-sm'
                       : 'bg-slate-900 text-white'
@@ -193,7 +183,7 @@ export const UnitsPage: React.FC<UnitsPageProps> = ({
                 }`}
               >
                 <Sparkles className="h-4 w-4" />
-                İlerleme Ağacı
+                Adım Adım Yol
               </button>
               <button
                 onClick={() => setViewMode('cards')}
@@ -269,14 +259,13 @@ export const UnitsPage: React.FC<UnitsPageProps> = ({
               </div>
             )}
 
-            {viewMode === 'tree' ? (
-              <ProgressionTree
-                nodes={skillNodes}
-                progressMap={nodeProgressMap}
-                onSelectNode={handleSelectNode}
-                title={`${meta.label} İngilizce Beceri Ağacı`}
-                subtitle="Her adımı tamamladıkça bir sonraki halka açılır ve XP kazanırsın."
-                theme={isPrimary ? 'primary' : 'default'}
+            {viewMode === 'duolingo' ? (
+              <SchoolDuolingoPath
+                stage={schoolStage}
+                lang="en"
+                grade={selectedGrade}
+                onOpenClassicView={() => setViewMode('cards')}
+                classicViewLabel="Klasik Ünite Listesi & PDF"
               />
             ) : (
               <div className="grid gap-5 sm:grid-cols-2">

@@ -20,6 +20,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { normalizeUsername, safePublicLabel } from '../lib/userDisplay';
 import { ALL_GRADES, GRADE_META, getUnitsByGrade } from '../data/curriculum';
 import type { AppView, GradeLevel } from '../types';
 
@@ -199,17 +200,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-5">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-slate-900 font-display text-2xl font-bold text-white shadow-sm">
-              {profile.displayName?.charAt(0).toUpperCase() || 'Ö'}
+              {(profile.username || safePublicLabel(profile.displayName, 'K'))
+                .charAt(0)
+                .toUpperCase()}
             </div>
             <div>
               {editingName ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
-                    maxLength={80}
+                    maxLength={24}
                     value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
-                    placeholder="Kullanıcı adın"
+                    onChange={(e) => setNameInput(normalizeUsername(e.target.value))}
+                    placeholder="yeni_kullanici_adi"
+                    aria-label="Kullanıcı Adı"
                     autoFocus
                     onKeyDown={async (e) => {
                       if (e.key === 'Enter') {
@@ -265,19 +269,22 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               ) : (
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h1 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
-                    {profile.displayName}
+                    @{profile.username || safePublicLabel(profile.displayName, 'kullanici')}
                   </h1>
                   <button
                     type="button"
                     onClick={() => {
-                      setNameInput(profile.displayName || '');
+                      setNameInput(
+                        profile.username ||
+                          normalizeUsername(safePublicLabel(profile.displayName, ''))
+                      );
                       setNameMsg(null);
                       setEditingName(true);
                     }}
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-[#065666] hover:text-[#065666] cursor-pointer"
                   >
                     <Pencil className="h-3 w-3" />
-                    Adı Değiştir
+                    Kullanıcı Adını Değiştir
                   </button>
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold ${roleBadgeClass}`}
@@ -305,7 +312,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <p className="mt-1 text-sm text-slate-500">
                 {profile.fullName ? `${profile.fullName} · ` : ''}
                 {typeof profile.age === 'number' ? `${profile.age} yaş · ` : ''}
-                {user.email}
+                <span>Giriş e-postası (gizli): {user.email}</span>
                 {profile.subjectBranch ? ` · Branş: ${profile.subjectBranch}` : ''}
                 {!isTeacher && !isMember ? ` · Aktif Sınıf: ${GRADE_META[profile.selectedGrade]?.label || `${profile.selectedGrade}. Sınıf`}` : ''}
               </p>

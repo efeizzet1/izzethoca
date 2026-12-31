@@ -241,13 +241,14 @@ export function getCefrGroups(
     const primary = groupUnits[0];
     const secondary = groupUnits[1];
 
+    const isEn = lang === 'en';
     const titleTr = secondary
-      ? `${primary.titleTr} & ${secondary.titleTr}`
-      : primary.titleTr;
+      ? `${primary.titleTarget} & ${secondary.titleTarget}`
+      : primary.titleTarget;
 
     const subtitleTr = secondary
-      ? `${primary.focusTr} · ${secondary.focusTr}`
-      : primary.focusTr;
+      ? `${primary.level} · ${primary.estimatedMinutes + secondary.estimatedMinutes} ${isEn ? 'min' : 'Min.'} · ${primary.reading.title} & ${secondary.reading.title}`
+      : `${primary.level} · ${primary.estimatedMinutes} ${isEn ? 'min' : 'Min.'} · ${primary.reading.title}`;
 
     const domainLabels = Array.from(
       new Set(groupUnits.map((u) => LIFE_DOMAIN_MAP[u.domain].labelTr))
@@ -258,7 +259,7 @@ export function getCefrGroups(
     let circleOrder = 1;
 
     if (!secondary) {
-      // Single-unit group → 3 rich thematic sections, 10 round Duolingo circles!
+      // Single-unit group → 3 rich thematic sections, 11 round Duolingo circles!
       const themeDefs: {
         titleTr: string;
         subtitleTr: string;
@@ -269,37 +270,69 @@ export function getCefrGroups(
           xp: number;
           offset: number;
         }[];
-      }[] = [
-        {
-          titleTr: 'Tema 1: Temel Kelimeler & Sesli Tanışma',
-          subtitleTr: 'Sözcükleri tek tek tanı, dinle ve eşleştir',
-          specs: [
-            { kind: 'vocab', labelTr: 'Kelimeler 1', subtitleTr: 'İlk sözcüklerle tanış', xp: 15, offset: 0 },
-            { kind: 'match', labelTr: 'Eşleştirme', subtitleTr: 'Anlamları hızla eşleştir', xp: 15, offset: 0 },
-            { kind: 'vocab', labelTr: 'Kelimeler 2', subtitleTr: 'Yeni sözcük seti', xp: 15, offset: 4 },
-            { kind: 'listen', labelTr: 'Dinleme 1', subtitleTr: 'Duyduğunu doğru seç', xp: 20, offset: 2 },
-          ],
-        },
-        {
-          titleTr: 'Tema 2: Dil Bilgisi & Cümle Kurma',
-          subtitleTr: primary.grammar.titleTr,
-          specs: [
-            { kind: 'grammar', labelTr: 'Dil Bilgisi', subtitleTr: primary.grammar.titleTr, xp: 20, offset: 6 },
-            { kind: 'sentence', labelTr: 'Cümle Kur', subtitleTr: 'Sözcük taşlarıyla cümle', xp: 20, offset: 8 },
-            { kind: 'vocab', labelTr: 'Kelimeler 3', subtitleTr: 'Genişletilmiş kelimeler', xp: 15, offset: 10 },
-          ],
-        },
-        {
-          titleTr: 'Tema 3: Diyalog, Okuma & Kupa Finali',
-          subtitleTr: 'Gerçek hayat pratiği ve UNIT bitirme sınavı',
-          specs: [
-            { kind: 'reading', labelTr: 'Kısa Okuma', subtitleTr: 'Metni oku & anla', xp: 25, offset: 12 },
-            { kind: 'speaking', labelTr: 'Diyalog', subtitleTr: 'Doğal yanıtı seç', xp: 25, offset: 14 },
-            { kind: 'marathon', labelTr: 'Hızlı Tekrar', subtitleTr: 'Karışık pekiştirme turu', xp: 25, offset: 16 },
-            { kind: 'trophy', labelTr: 'UNIT Kupası', subtitleTr: 'UNIT finalini tamamla & taç al', xp: 50, offset: 0 },
-          ],
-        },
-      ];
+      }[] = isEn
+        ? [
+            {
+              titleTr: 'Theme 1: Core Vocabulary & Listening',
+              subtitleTr: 'Discover, listen, and match words step by step',
+              specs: [
+                { kind: 'vocab', labelTr: 'Vocabulary 1', subtitleTr: 'Learn core words', xp: 15, offset: 0 },
+                { kind: 'match', labelTr: 'Matching', subtitleTr: 'Match meanings quickly', xp: 15, offset: 0 },
+                { kind: 'vocab', labelTr: 'Vocabulary 2', subtitleTr: 'New word set', xp: 15, offset: 4 },
+                { kind: 'listen', labelTr: 'Listening 1', subtitleTr: 'Pick what you hear', xp: 20, offset: 2 },
+              ],
+            },
+            {
+              titleTr: 'Theme 2: Grammar & Sentence Building',
+              subtitleTr: primary.grammar.formula,
+              specs: [
+                { kind: 'grammar', labelTr: 'Grammar', subtitleTr: primary.grammar.formula, xp: 20, offset: 6 },
+                { kind: 'sentence', labelTr: 'Sentences', subtitleTr: 'Build sentences with tiles', xp: 20, offset: 8 },
+                { kind: 'vocab', labelTr: 'Vocabulary 3', subtitleTr: 'Expanded vocabulary', xp: 15, offset: 10 },
+              ],
+            },
+            {
+              titleTr: 'Theme 3: Dialogue, Reading & Trophy',
+              subtitleTr: 'Real-life practice and UNIT final challenge',
+              specs: [
+                { kind: 'reading', labelTr: 'Short Reading', subtitleTr: 'Read & understand', xp: 25, offset: 12 },
+                { kind: 'speaking', labelTr: 'Dialogue', subtitleTr: 'Choose natural replies', xp: 25, offset: 14 },
+                { kind: 'marathon', labelTr: 'Quick Review', subtitleTr: 'Mixed mastery round', xp: 25, offset: 16 },
+                { kind: 'trophy', labelTr: 'UNIT Trophy', subtitleTr: 'Complete the final quiz', xp: 50, offset: 0 },
+              ],
+            },
+          ]
+        : [
+            {
+              titleTr: 'Thema 1: Grundwortschatz & Hören',
+              subtitleTr: 'Wörter einzeln entdecken, hören und zuordnen',
+              specs: [
+                { kind: 'vocab', labelTr: 'Wortschatz 1', subtitleTr: 'Erste Wörter lernen', xp: 15, offset: 0 },
+                { kind: 'match', labelTr: 'Zuordnung', subtitleTr: 'Bedeutungen zuordnen', xp: 15, offset: 0 },
+                { kind: 'vocab', labelTr: 'Wortschatz 2', subtitleTr: 'Neues Wortset', xp: 15, offset: 4 },
+                { kind: 'listen', labelTr: 'Hören 1', subtitleTr: 'Gehörtes auswählen', xp: 20, offset: 2 },
+              ],
+            },
+            {
+              titleTr: 'Thema 2: Grammatik & Satzbau',
+              subtitleTr: primary.grammar.formula,
+              specs: [
+                { kind: 'grammar', labelTr: 'Grammatik', subtitleTr: primary.grammar.formula, xp: 20, offset: 6 },
+                { kind: 'sentence', labelTr: 'Satzbau', subtitleTr: 'Sätze mit Bausteinen', xp: 20, offset: 8 },
+                { kind: 'vocab', labelTr: 'Wortschatz 3', subtitleTr: 'Erweiterter Wortschatz', xp: 15, offset: 10 },
+              ],
+            },
+            {
+              titleTr: 'Thema 3: Dialog, Lesen & Pokal',
+              subtitleTr: 'Alltagspraxis und UNIT-Abschlussprüfung',
+              specs: [
+                { kind: 'reading', labelTr: 'Kurzes Lesen', subtitleTr: 'Lesen & verstehen', xp: 25, offset: 12 },
+                { kind: 'speaking', labelTr: 'Dialog', subtitleTr: 'Natürliche Antwort wählen', xp: 25, offset: 14 },
+                { kind: 'marathon', labelTr: 'Schnelltest', subtitleTr: 'Gemischte Wiederholung', xp: 25, offset: 16 },
+                { kind: 'trophy', labelTr: 'UNIT-Pokal', subtitleTr: 'Abschluss bestehen', xp: 50, offset: 0 },
+              ],
+            },
+          ];
 
       themeDefs.forEach((tDef, tIdx) => {
         const circles: CefrCircleNode[] = tDef.specs.map((spec) => {
@@ -332,42 +365,78 @@ export function getCefrGroups(
         });
       });
     } else {
-      // Two-unit combined group → 3 rich thematic sections, 13 round Duolingo circles!
-      const combinedDefs = [
-        {
-          titleTr: `Tema 1: ${primary.titleTr}`,
-          subtitleTr: primary.focusTr,
-          unit: primary,
-          specs: [
-            { kind: 'vocab' as CircleKind, labelTr: 'Kelimeler 1', subtitleTr: 'İlk sözcük seti', xp: 15, offset: 0 },
-            { kind: 'match' as CircleKind, labelTr: 'Eşleştir', subtitleTr: 'Hızlı eşleştirme', xp: 15, offset: 2 },
-            { kind: 'grammar' as CircleKind, labelTr: 'Dil Bilgisi 1', subtitleTr: primary.grammar.titleTr, xp: 20, offset: 4 },
-            { kind: 'listen' as CircleKind, labelTr: 'Dinleme 1', subtitleTr: 'Kulak alıştırması', xp: 20, offset: 6 },
-          ],
-        },
-        {
-          titleTr: `Tema 2: ${secondary.titleTr}`,
-          subtitleTr: secondary.focusTr,
-          unit: secondary,
-          specs: [
-            { kind: 'vocab' as CircleKind, labelTr: 'Kelimeler 2', subtitleTr: 'Yeni tema sözcükleri', xp: 15, offset: 0 },
-            { kind: 'sentence' as CircleKind, labelTr: 'Cümle Kur', subtitleTr: 'Taşları sırala', xp: 20, offset: 3 },
-            { kind: 'grammar' as CircleKind, labelTr: 'Dil Bilgisi 2', subtitleTr: secondary.grammar.titleTr, xp: 20, offset: 6 },
-            { kind: 'speaking' as CircleKind, labelTr: 'Diyalog', subtitleTr: 'Doğal yanıtı bul', xp: 25, offset: 8 },
-          ],
-        },
-        {
-          titleTr: `Tema 3: Karışık Okuma & UNIT Kupası`,
-          subtitleTr: 'Her iki temayı birleştirip ustalaş',
-          unit: primary,
-          specs: [
-            { kind: 'reading' as CircleKind, labelTr: 'Okuma 1', subtitleTr: primary.titleTr, xp: 25, offset: 10 },
-            { kind: 'reading' as CircleKind, labelTr: 'Okuma 2', subtitleTr: secondary.titleTr, xp: 25, offset: 10, altUnit: secondary },
-            { kind: 'marathon' as CircleKind, labelTr: 'Sözcük Maratonu', subtitleTr: 'Karışık hız turu', xp: 30, offset: 14 },
-            { kind: 'trophy' as CircleKind, labelTr: 'UNIT Kupası', subtitleTr: 'Büyük final sınavı', xp: 60, offset: 0 },
-          ],
-        },
-      ];
+      // Two-unit combined group → 3 rich thematic sections, 12 round Duolingo circles!
+      const combinedDefs = isEn
+        ? [
+            {
+              titleTr: `Theme 1: ${primary.titleTarget}`,
+              subtitleTr: primary.reading.title,
+              unit: primary,
+              specs: [
+                { kind: 'vocab' as CircleKind, labelTr: 'Vocabulary 1', subtitleTr: 'First word set', xp: 15, offset: 0 },
+                { kind: 'match' as CircleKind, labelTr: 'Match', subtitleTr: 'Quick matching', xp: 15, offset: 2 },
+                { kind: 'grammar' as CircleKind, labelTr: 'Grammar 1', subtitleTr: primary.grammar.formula, xp: 20, offset: 4 },
+                { kind: 'listen' as CircleKind, labelTr: 'Listening 1', subtitleTr: 'Ear training', xp: 20, offset: 6 },
+              ],
+            },
+            {
+              titleTr: `Theme 2: ${secondary.titleTarget}`,
+              subtitleTr: secondary.reading.title,
+              unit: secondary,
+              specs: [
+                { kind: 'vocab' as CircleKind, labelTr: 'Vocabulary 2', subtitleTr: 'New theme words', xp: 15, offset: 0 },
+                { kind: 'sentence' as CircleKind, labelTr: 'Sentences', subtitleTr: 'Arrange the tiles', xp: 20, offset: 3 },
+                { kind: 'grammar' as CircleKind, labelTr: 'Grammar 2', subtitleTr: secondary.grammar.formula, xp: 20, offset: 6 },
+                { kind: 'speaking' as CircleKind, labelTr: 'Dialogue', subtitleTr: 'Pick the natural reply', xp: 25, offset: 8 },
+              ],
+            },
+            {
+              titleTr: 'Theme 3: Mixed Reading & UNIT Trophy',
+              subtitleTr: 'Combine and master both themes',
+              unit: primary,
+              specs: [
+                { kind: 'reading' as CircleKind, labelTr: 'Reading 1', subtitleTr: primary.titleTarget, xp: 25, offset: 10 },
+                { kind: 'reading' as CircleKind, labelTr: 'Reading 2', subtitleTr: secondary.titleTarget, xp: 25, offset: 10, altUnit: secondary },
+                { kind: 'marathon' as CircleKind, labelTr: 'Word Marathon', subtitleTr: 'Mixed speed round', xp: 30, offset: 14 },
+                { kind: 'trophy' as CircleKind, labelTr: 'UNIT Trophy', subtitleTr: 'Final mastery quiz', xp: 60, offset: 0 },
+              ],
+            },
+          ]
+        : [
+            {
+              titleTr: `Thema 1: ${primary.titleTarget}`,
+              subtitleTr: primary.reading.title,
+              unit: primary,
+              specs: [
+                { kind: 'vocab' as CircleKind, labelTr: 'Wortschatz 1', subtitleTr: 'Erstes Wortset', xp: 15, offset: 0 },
+                { kind: 'match' as CircleKind, labelTr: 'Zuordnen', subtitleTr: 'Schnell zuordnen', xp: 15, offset: 2 },
+                { kind: 'grammar' as CircleKind, labelTr: 'Grammatik 1', subtitleTr: primary.grammar.formula, xp: 20, offset: 4 },
+                { kind: 'listen' as CircleKind, labelTr: 'Hören 1', subtitleTr: 'Hörtraining', xp: 20, offset: 6 },
+              ],
+            },
+            {
+              titleTr: `Thema 2: ${secondary.titleTarget}`,
+              subtitleTr: secondary.reading.title,
+              unit: secondary,
+              specs: [
+                { kind: 'vocab' as CircleKind, labelTr: 'Wortschatz 2', subtitleTr: 'Neue Themenwörter', xp: 15, offset: 0 },
+                { kind: 'sentence' as CircleKind, labelTr: 'Satzbau', subtitleTr: 'Wörter ordnen', xp: 20, offset: 3 },
+                { kind: 'grammar' as CircleKind, labelTr: 'Grammatik 2', subtitleTr: secondary.grammar.formula, xp: 20, offset: 6 },
+                { kind: 'speaking' as CircleKind, labelTr: 'Dialog', subtitleTr: 'Natürliche Antwort', xp: 25, offset: 8 },
+              ],
+            },
+            {
+              titleTr: 'Thema 3: Lesen & UNIT-Pokal',
+              subtitleTr: 'Beide Themen verbinden und meistern',
+              unit: primary,
+              specs: [
+                { kind: 'reading' as CircleKind, labelTr: 'Lesen 1', subtitleTr: primary.titleTarget, xp: 25, offset: 10 },
+                { kind: 'reading' as CircleKind, labelTr: 'Lesen 2', subtitleTr: secondary.titleTarget, xp: 25, offset: 10, altUnit: secondary },
+                { kind: 'marathon' as CircleKind, labelTr: 'Wort-Marathon', subtitleTr: 'Gemischte Schnellrunde', xp: 30, offset: 14 },
+                { kind: 'trophy' as CircleKind, labelTr: 'UNIT-Pokal', subtitleTr: 'Abschlussprüfung', xp: 60, offset: 0 },
+              ],
+            },
+          ];
 
       combinedDefs.forEach((tDef, tIdx) => {
         const circles: CefrCircleNode[] = tDef.specs.map((spec) => {

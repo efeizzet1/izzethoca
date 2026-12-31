@@ -77,7 +77,7 @@ class PaginatedCanvasDoc {
     this.ctx.fillRect(MARGIN_X, 42, 48, 4);
     this.ctx.fillStyle = COLOR_MUTED;
     this.ctx.font = '500 18px "DM Sans", system-ui, sans-serif';
-    this.ctx.fillText('İzzet Hoca  ·  İnteraktif İngilizce Platformu', MARGIN_X + 64, 50);
+    this.ctx.fillText('İzzet Hoca  ·  İnteraktif Dil Platformu', MARGIN_X + 64, 50);
     this.y = 94;
   }
 
@@ -184,15 +184,20 @@ export async function downloadWorksheetPdf(
   if (document.fonts?.ready) {
     await document.fonts.ready;
   }
+  const isGerman = worksheet.lang === 'de';
+  const langLabel = isGerman ? 'Almanca' : 'İngilizce';
+  const levelLabel = worksheet.cefrLevel
+    ? `${worksheet.cefrLevel} Kuru`
+    : `${worksheet.grade ?? 5}. Sınıf`;
   const doc = new PaginatedCanvasDoc(
-    `İzzet Hoca  ·  ${worksheet.grade}. Sınıf Çalışma Kağıdı  ·  Üyeliksiz Açık Materyal`
+    `İzzet Hoca  ·  ${levelLabel} ${langLabel} Çalışma Kağıdı  ·  Üyeliksiz Açık Materyal`
   );
 
   doc.drawHeader(
-    `${worksheet.grade}. Sınıf İngilizce Çalışma Kağıdı`,
+    `${levelLabel} ${langLabel} Çalışma Kağıdı`,
     worksheet.title,
     worksheet.summary ?? '',
-    `${worksheet.themeLabel}  |  Beceri: ${worksheet.skillFocus}  |  Düzey: ${worksheet.difficulty}  |  Süre: ${worksheet.estimatedMinutes} dk`
+    `${worksheet.themeLabel ?? ''}  |  Beceri: ${worksheet.skillFocus ?? 'Genel'}  |  Düzey: ${worksheet.difficulty ?? 'Orta'}  |  Süre: ${worksheet.estimatedMinutes ?? 15} dk`
   );
 
   worksheet.questions.forEach((q, idx) => {
@@ -228,13 +233,17 @@ export async function downloadWorksheetPdf(
     }
 
     if (q.type === 'mcq' && q.options) {
-      const letters = ['A', 'B', 'C', 'D'];
+      const letters = ['A', 'B', 'C', 'D', 'E'];
       q.options.forEach((opt, oi) => {
-        doc.ensureSpace(34);
-        doc.ctx.font = '400 21px "DM Sans", system-ui, sans-serif';
-        doc.ctx.fillStyle = COLOR_SECONDARY;
-        doc.ctx.fillText(`(   )  ${letters[oi] || ''})  ${opt}`, MARGIN_X + 26, doc.y);
-        doc.y += 32;
+        doc.drawTextBlock(
+          `(   )  ${letters[oi] || ''})  ${opt}`,
+          MARGIN_X + 26,
+          CONTENT_W - 40,
+          '400 21px "DM Sans", system-ui, sans-serif',
+          COLOR_SECONDARY,
+          30
+        );
+        doc.y += 4;
       });
     } else if (q.type === 'fill') {
       doc.ensureSpace(44);
@@ -247,14 +256,25 @@ export async function downloadWorksheetPdf(
       const rightItems = [...q.pairs]
         .reverse()
         .map((p, i) => `${String.fromCharCode(65 + i)}) ${p.right}`);
-      doc.ensureSpace(leftItems.length * 36 + 20);
+      doc.ensureSpace(leftItems.length * 40 + 20);
       leftItems.forEach((left, i) => {
-        doc.ctx.font = '500 21px "DM Sans", system-ui, sans-serif';
-        doc.ctx.fillStyle = COLOR_INK;
-        doc.ctx.fillText(`${left}  [ .... ]`, MARGIN_X + 24, doc.y);
-        doc.ctx.fillStyle = COLOR_SECONDARY;
-        doc.ctx.fillText(rightItems[i] || '', MARGIN_X + 540, doc.y);
-        doc.y += 36;
+        doc.ctx.font = '500 20px "DM Sans", system-ui, sans-serif';
+        const leftLines = wrapText(doc.ctx, `${left}  [ .... ]`, 490);
+        const rightLines = wrapText(doc.ctx, rightItems[i] || '', 500);
+        const rowLines = Math.max(leftLines.length, rightLines.length, 1);
+        doc.ensureSpace(rowLines * 28 + 12);
+        for (let r = 0; r < rowLines; r++) {
+          if (leftLines[r]) {
+            doc.ctx.fillStyle = COLOR_INK;
+            doc.ctx.fillText(leftLines[r], MARGIN_X + 24, doc.y);
+          }
+          if (rightLines[r]) {
+            doc.ctx.fillStyle = COLOR_SECONDARY;
+            doc.ctx.fillText(rightLines[r], MARGIN_X + 550, doc.y);
+          }
+          doc.y += 28;
+        }
+        doc.y += 8;
       });
     }
     doc.y += 18;
@@ -292,7 +312,11 @@ export async function downloadWorksheetPdf(
     });
   }
 
-  doc.saveAsPdf(`izzet-hoca-${worksheet.grade}-sinif-calisma-kagidi-${worksheet.id}.pdf`);
+  const langSlug = isGerman ? 'almanca' : 'ingilizce';
+  const levelSlug = worksheet.cefrLevel
+    ? worksheet.cefrLevel.toLowerCase()
+    : `${worksheet.grade ?? 5}-sinif`;
+  doc.saveAsPdf(`izzet-hoca-${langSlug}-${levelSlug}-${worksheet.id}.pdf`);
 }
 
 export async function downloadExamPdf(

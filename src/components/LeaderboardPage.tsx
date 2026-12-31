@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Award, Flame, Globe, GraduationCap, School, Trophy } from 'lucide-react';
 import { fetchLeaderboard, type LeaderboardSortField } from '../lib/classroomApi';
 import { useAuth } from '../context/AuthContext';
+import { safePublicLabel } from '../lib/userDisplay';
+import { LanguageFlag } from './LanguageFlag';
 import type { GradeLevel, LeaderboardEntry, SchoolStage } from '../types';
 
 type BoardTab = 'general' | 'stages' | 'languages' | 'grades';
@@ -62,7 +64,7 @@ export const LeaderboardPage: React.FC = () => {
     })
       .then((list) => {
         if (!active) return;
-        setEntries(list);
+        setEntries(list.filter((entry) => entry.xp > 0 && getScore(entry, activeField) > 0));
         setLoading(false);
       })
       .catch(() => {
@@ -157,23 +159,25 @@ export const LeaderboardPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setLangField('englishXp')}
-              className={`rounded-xl border px-4 py-2 text-sm font-bold transition ${
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition cursor-pointer ${
                 langField === 'englishXp'
                   ? 'border-[#065666] bg-[#E0F2F4] text-[#065666]'
                   : 'border-[#E2E8F0] bg-white text-[#475569]'
               }`}
             >
+              <LanguageFlag lang="en" size="sm" />
               İngilizce XP
             </button>
             <button
               type="button"
               onClick={() => setLangField('germanXp')}
-              className={`rounded-xl border px-4 py-2 text-sm font-bold transition ${
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition cursor-pointer ${
                 langField === 'germanXp'
                   ? 'border-[#065666] bg-[#E0F2F4] text-[#065666]'
                   : 'border-[#E2E8F0] bg-white text-[#475569]'
               }`}
             >
+              <LanguageFlag lang="de" size="sm" />
               Almanca XP
             </button>
           </div>
@@ -219,7 +223,14 @@ export const LeaderboardPage: React.FC = () => {
                   #{idx + 1}
                 </div>
                 <h3 className="mt-3 truncate text-base font-extrabold text-[#0F172A]">
-                  {entry.displayName}
+                  {safePublicLabel(
+                    entry.displayName,
+                    entry.role === 'teacher'
+                      ? 'Öğretmen'
+                      : entry.role === 'member'
+                      ? 'Üye'
+                      : 'Öğrenci'
+                  )}
                 </h3>
                 <p className="text-xs font-medium text-[#64748B]">
                   {entry.role === 'teacher'
@@ -281,7 +292,14 @@ export const LeaderboardPage: React.FC = () => {
                         {idx + 1}
                       </td>
                       <td className="px-5 py-3.5 font-bold text-[#0F172A]">
-                        {entry.displayName}{' '}
+                        {safePublicLabel(
+                          entry.displayName,
+                          entry.role === 'teacher'
+                            ? 'Öğretmen'
+                            : entry.role === 'member'
+                            ? 'Üye'
+                            : 'Öğrenci'
+                        )}{' '}
                         {isMe && (
                           <span className="ml-1.5 rounded-md bg-[#065666] px-1.5 py-0.5 text-[10px] font-bold text-white">
                             Sen

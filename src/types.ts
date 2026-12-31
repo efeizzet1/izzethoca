@@ -18,7 +18,8 @@ export type AppView =
   | 'german'
   | 'tools'
   | 'leaderboard'
-  | 'classes';
+  | 'classes'
+  | 'about';
 
 export type UserRole = 'student' | 'teacher' | 'member';
 export type SchoolStage = 'primary' | 'middle' | 'high' | 'cefr';
@@ -210,7 +211,10 @@ export interface WorksheetQuestion {
 
 export interface WorksheetItem {
   id: string;
-  grade: GradeLevel;
+  grade?: GradeLevel;
+  lang?: TrackLang;
+  group?: SchoolStage;
+  cefrLevel?: 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
   unitNumber?: number;
   themeNumber?: number;
   themeLabel?: string;
@@ -305,6 +309,7 @@ export interface NodeProgress {
 
 export interface UserProfile {
   uid: string;
+  username?: string;
   displayName: string;
   selectedGrade: GradeLevel;
   xp: number;

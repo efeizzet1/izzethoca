@@ -38,6 +38,8 @@ import { stopSpeaking } from '../lib/audio';
 import { DuolingoLessonModal } from './DuolingoLessonModal';
 import { UnitVocabLab } from './UnitVocabLab';
 import { LeaderboardWidget } from './LeaderboardWidget';
+import { LanguageFlag } from './LanguageFlag';
+import { COURSE_LEVEL_COPY, COURSE_UI_COPY } from '../data/targetLangLabels';
 import type { NodeKind } from '../types';
 
 interface LanguageCoursePageProps {
@@ -128,7 +130,8 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
   lang,
 }) => {
   const courses = lang === 'en' ? ENGLISH_COURSES : GERMAN_COURSES;
-  const langLabel = lang === 'en' ? 'İngilizce' : 'Almanca';
+  const ui = COURSE_UI_COPY[lang];
+  const langLabel = ui.langName;
   const { nodeProgressMap, markNodeComplete, awardXp } = useAuth();
 
   const [selectedLevelId, setSelectedLevelId] = useState<CefrLevelId | null>(null);
@@ -301,7 +304,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
   const handleSelectCircle = (group: CefrGroup, circle: CefrCircleNode, idx: number) => {
     if (!isCircleUnlocked(group, idx)) {
       setLockedShakeId(circle.id);
-      showTempToast('Önce bir önceki PART dersini tamamlamalısın!');
+      showTempToast(ui.lockedToast(idx));
       setTimeout(() => setLockedShakeId(null), 420);
       return;
     }
@@ -336,14 +339,12 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="space-y-2 max-w-2xl">
                   <p className="text-xs font-extrabold uppercase tracking-wider text-[#065666]">
-                    İnteraktif Dil Ağacı · A1 — C2
+                    {ui.eyebrow}
                   </p>
-                  <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-                    {langLabel} Öğrenme Ağaçları
+                  <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight flex items-center gap-3">
+                    <LanguageFlag lang={lang} size="lg" />
+                    <span>{ui.pageTitle}</span>
                   </h1>
-                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                    Adım adım ilerleyen UNIT ve PART dersleriyle kelimeleri tek tek tanı, dinle, eşleştir ve cümle kur. Bir PART bittikçe bir sonrakinin kilidi açılır!
-                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -363,7 +364,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                     <p className="text-2xl font-extrabold text-amber-700 tabular-nums">
                       {langTotals.completedCircles}
                     </p>
-                    <p className="text-xs text-amber-800 font-semibold">Tamamlanan</p>
+                    <p className="text-xs text-amber-800 font-semibold">{ui.completedStat}</p>
                   </div>
                 </div>
               </div>
@@ -402,13 +403,13 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                             <ChevronRight className="w-5 h-5 text-slate-400 transition-transform group-hover:translate-x-1" />
                           </div>
                           <p className="text-xs font-bold text-[#065666] mb-1">
-                            {course.bandLabelTr}
+                            {COURSE_LEVEL_COPY[lang][course.id].band}
                           </p>
                           <p className="font-display font-bold text-slate-900 text-base">
-                            {course.titleTr}
+                            {COURSE_LEVEL_COPY[lang][course.id].title}
                           </p>
                           <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed">
-                            {course.goalTr}
+                            {COURSE_LEVEL_COPY[lang][course.id].goal}
                           </p>
                         </div>
 
@@ -436,8 +437,8 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                   schoolStage="cefr"
                   orderByField={lang === 'en' ? 'englishXp' : 'germanXp'}
                   maxResults={5}
-                  title={`${langLabel} Kur Liderleri`}
-                  subtitle={`En çok ${langLabel} XP toplayan öğrenciler`}
+                  title={ui.leaderboardTitle}
+                  subtitle={ui.leaderboardSubtitle}
                 />
               </aside>
             </div>
@@ -457,7 +458,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                   className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
-                  Tüm Kurlar
+                  {ui.allLevels}
                 </button>
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -483,18 +484,15 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
 
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#065666]">
-                    {langLabel} · {selectedLevelId} Seviyesi · {levelGroups.length} UNIT
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#065666] inline-flex items-center gap-1.5">
+                    <LanguageFlag lang={lang} size="xs" />
+                    <span>{ui.levelSuffix(selectedLevelId, levelGroups.length)}</span>
                   </p>
                   <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">
                     {selectedLevelId} — UNIT 1–{levelGroups.length}
                   </h1>
                   <p className="text-sm text-slate-600 mt-1">
-                    Bir UNIT seç ve içindeki PART derslerini sırayla tamamla. ·{' '}
-                    <strong className="text-[#065666] tabular-nums">
-                      {levelDoneCircles}/{levelTotalCircles}
-                    </strong>{' '}
-                    PART tamamlandı
+                    {ui.levelSubtitle(levelDoneCircles, levelTotalCircles)}
                   </p>
                 </div>
 
@@ -504,7 +502,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                   className="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-emerald-500 border-b-4 border-emerald-700 hover:bg-emerald-600 text-white text-sm font-extrabold shadow-sm cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  Kaldığım Yerden Devam Et
+                  {ui.continueBtn}
                 </button>
               </div>
             </section>
@@ -588,7 +586,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between text-xs font-bold">
                             <span className={style.text}>
-                              {group.themes.length} Tema · {total} PART
+                              {ui.themesCount(group.themes.length, total)}
                             </span>
                             <span className="text-slate-600 tabular-nums">
                               {done}/{total} {earnedXp > 0 ? `· +${earnedXp} XP` : ''}
@@ -612,14 +610,13 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                   <div className="flex items-center gap-2 text-[#065666]">
                     <Flame className="w-5 h-5 fill-amber-400 text-amber-500" />
                     <h3 className="font-display font-extrabold text-slate-900">
-                      Nasıl Çalışır?
+                      {ui.howTitle}
                     </h3>
                   </div>
                   <ul className="text-xs text-slate-600 space-y-2 leading-relaxed">
-                    <li>1. İstediğin <strong>UNIT</strong>&apos;i seç ({levelGroups.length} UNIT hazır).</li>
-                    <li>2. UNIT içindeki <strong>PART</strong> derslerine sırayla tıkla.</li>
-                    <li>3. Her PART&apos;ta kelimeler tek tek öğretilir, sesli dinleme, eşleştirme ve cümle kurma çözülür.</li>
-                    <li>4. Bir PART bitince bir sonraki açılır ve <strong>XP</strong> kazanırsın!</li>
+                    {ui.howSteps(levelGroups.length).map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
                   </ul>
                 </div>
 
@@ -628,8 +625,8 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                   schoolStage="cefr"
                   orderByField={lang === 'en' ? 'englishXp' : 'germanXp'}
                   maxResults={5}
-                  title={`${langLabel} Kur Liderleri`}
-                  subtitle={`En çok ${langLabel} XP toplayan öğrenciler`}
+                  title={ui.leaderboardTitle}
+                  subtitle={ui.leaderboardSubtitle}
                 />
               </aside>
             </div>
@@ -663,7 +660,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-bold cursor-pointer"
                         >
                           <ArrowLeft className="w-4 h-4" />
-                          {selectedLevelId} UNIT Listesine Dön
+                          {ui.backToUnits(selectedLevelId)}
                         </button>
 
                         <button
@@ -672,12 +669,13 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs sm:text-sm font-extrabold cursor-pointer shadow-xs"
                         >
                           <Layers className="w-4 h-4 text-[#065666]" />
-                          {showVocabDrawer ? 'Ağaca Dön' : 'Sözlük (100+ Kelime)'}
+                          {showVocabDrawer ? ui.backToTree : ui.vocabLabBtn}
                         </button>
                       </div>
 
-                      <p className="text-xs font-extrabold uppercase tracking-wider text-white/90">
-                        {langLabel} · {selectedLevelId} · UNIT {activeGroup.groupNumber} / {levelGroups.length}
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-white/90 inline-flex items-center gap-1.5">
+                        <LanguageFlag lang={lang} size="xs" />
+                        <span>{langLabel} · {selectedLevelId} · UNIT {activeGroup.groupNumber} / {levelGroups.length}</span>
                       </p>
                       <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
                         UNIT {activeGroup.groupNumber}: {activeGroup.titleTr}
@@ -705,7 +703,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                     <div className="space-y-4">
                       <div className="flex items-center justify-between bg-white border border-slate-200 rounded-2xl p-4">
                         <p className="text-sm font-bold text-slate-700">
-                          Bu UNIT&apos;in tüm sözcük havuzu (isteğe bağlı tekrar alanı).
+                          {ui.vocabLabNote}
                         </p>
                         <button
                           type="button"
@@ -713,7 +711,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
-                          Kapat
+                          {ui.closeBtn}
                         </button>
                       </div>
                       <UnitVocabLab
@@ -805,7 +803,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                                       {/* Floating "BAŞLA" bubble above current unlocked circle */}
                                       {isCurrent && (
                                         <div className="mb-2 px-3 py-1 rounded-xl bg-white border-2 border-slate-200 shadow-sm text-[11px] font-extrabold uppercase tracking-wider text-[#065666] animate-float-slow">
-                                          Başla · +{circle.xpReward} XP
+                                          {ui.startBadge(circle.xpReward)}
                                         </div>
                                       )}
 
@@ -817,10 +815,10 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                                         }
                                         aria-label={`${circle.labelTr} - ${
                                           !unlocked
-                                            ? 'Kilitli'
+                                            ? lang === 'en' ? 'Locked' : 'Gesperrt'
                                             : isDone
-                                            ? 'Tamamlandı'
-                                            : 'Başla'
+                                            ? ui.completedStat
+                                            : 'Start'
                                         }`}
                                         className={`relative flex items-center justify-center rounded-full border-b-[6px] transition-all duration-150 cursor-pointer ${
                                           isTrophy
@@ -887,9 +885,9 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                                       </p>
                                       <p className="text-[11px] font-medium text-slate-500 text-center max-w-[160px]">
                                         {!unlocked
-                                          ? 'Kilitli'
+                                          ? lang === 'en' ? 'Locked' : 'Gesperrt'
                                           : isDone
-                                          ? `Tekrar et · +%${prog?.score ?? 100}`
+                                          ? `${lang === 'en' ? 'Review' : 'Wiederholen'} · %${prog?.score ?? 100}`
                                           : circle.subtitleTr}
                                       </p>
                                     </div>
@@ -936,7 +934,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                       <aside className="xl:col-span-4 space-y-6">
                         <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs space-y-3">
                           <h3 className="font-display font-extrabold text-slate-900">
-                            UNIT {activeGroup.groupNumber} Özeti
+                            UNIT {activeGroup.groupNumber} {lang === 'en' ? 'Summary' : 'Übersicht'}
                           </h3>
                           <div className="grid grid-cols-2 gap-3 text-center">
                             <div className={`p-3 rounded-2xl ${gStyle.softBg}`}>
@@ -944,7 +942,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                                 {gDone}/{gTotal}
                               </p>
                               <p className="text-xs font-semibold text-slate-600">
-                                Tamamlanan
+                                {ui.completedStat}
                               </p>
                             </div>
                             <div className="p-3 rounded-2xl bg-amber-50">
@@ -952,13 +950,10 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                                 +{getGroupEarnedXp(activeGroup)}
                               </p>
                               <p className="text-xs font-semibold text-amber-800">
-                                Kazanılan XP
+                                {lang === 'en' ? 'XP Earned' : 'Gesammelte XP'}
                               </p>
                             </div>
                           </div>
-                          <p className="text-xs text-slate-600 leading-relaxed">
-                            Her PART&apos;a tıkladığında kelimeler tek tek karşına çıkar; sesli dinleme, eşleştirme, cümle kurma ve mini diyalogla tamamlayıp bir sonraki PART&apos;ı açarsın.
-                          </p>
                         </div>
 
                         <LeaderboardWidget
@@ -966,8 +961,8 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                           schoolStage="cefr"
                           orderByField={lang === 'en' ? 'englishXp' : 'germanXp'}
                           maxResults={5}
-                          title={`${langLabel} Kur Liderleri`}
-                          subtitle={`En çok ${langLabel} XP toplayan öğrenciler`}
+                          title={ui.leaderboardTitle}
+                          subtitle={ui.leaderboardSubtitle}
                         />
                       </aside>
                     </div>

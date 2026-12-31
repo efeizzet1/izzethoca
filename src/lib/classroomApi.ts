@@ -13,6 +13,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import { safePublicLabel } from './userDisplay';
 import type {
   AppView,
   AssignmentSubmission,
@@ -61,6 +62,25 @@ export type LeaderboardSortField =
   | 'englishXp'
   | 'germanXp';
 
+function getLeaderboardFieldScore(entry: LeaderboardEntry, field: LeaderboardSortField): number {
+  switch (field) {
+    case 'primaryXp':
+      return entry.primaryXp ?? 0;
+    case 'middleXp':
+      return entry.middleXp ?? 0;
+    case 'highXp':
+      return entry.highXp ?? 0;
+    case 'cefrXp':
+      return entry.cefrXp ?? 0;
+    case 'englishXp':
+      return entry.englishXp ?? 0;
+    case 'germanXp':
+      return entry.germanXp ?? 0;
+    default:
+      return entry.xp ?? 0;
+  }
+}
+
 export async function fetchLeaderboard(options?: {
   orderByField?: LeaderboardSortField;
   grade?: GradeLevel;
@@ -73,6 +93,7 @@ export async function fetchLeaderboard(options?: {
   try {
     const q = query(
       collection(db, 'leaderboard'),
+      where(orderField, '>', 0),
       orderBy(orderField, 'desc'),
       limit(50)
     );
@@ -82,7 +103,10 @@ export async function fetchLeaderboard(options?: {
       const d = docSnap.data();
       items.push({
         uid: String(d.uid || docSnap.id),
-        displayName: String(d.displayName || 'Öğrenci'),
+        displayName: safePublicLabel(
+          String(d.displayName || ''),
+          d.role === 'teacher' ? 'Öğretmen' : d.role === 'member' ? 'Üye' : 'Öğrenci'
+        ),
         role: d.role === 'teacher' ? 'teacher' : 'student',
         schoolStage: (d.schoolStage as SchoolStage) || 'middle',
         selectedGrade: (d.selectedGrade as GradeLevel) || 5,
@@ -100,6 +124,7 @@ export async function fetchLeaderboard(options?: {
       });
     });
 
+    items = items.filter((e) => e.xp > 0 && getLeaderboardFieldScore(e, orderField) > 0);
     if (options?.grade !== undefined) {
       items = items.filter((e) => e.selectedGrade === options.grade);
     }
@@ -254,7 +279,7 @@ export async function joinClassByCode(input: {
       uid: input.studentUid,
       classId: entry.classId,
       joinCode: normalized,
-      displayName: input.studentName.slice(0, 80),
+      displayName: safePublicLabel(input.studentName, 'Öğrenci').slice(0, 80),
       gradeLevel: input.studentGrade,
       xp: Math.max(0, Math.round(input.studentXp)),
       completedAssignments: 0,
@@ -325,7 +350,7 @@ export async function fetchClassMembers(classId: string): Promise<ClassMember[]>
         uid: String(d.uid || docSnap.id),
         classId: String(d.classId || classId),
         joinCode: String(d.joinCode || ''),
-        displayName: String(d.displayName || 'Öğrenci'),
+        displayName: safePublicLabel(String(d.displayName || ''), 'Öğrenci'),
         gradeLevel: (d.gradeLevel as GradeLevel) || 5,
         xp: typeof d.xp === 'number' ? d.xp : 0,
         completedAssignments: typeof d.completedAssignments === 'number' ? d.completedAssignments : 0,
@@ -545,7 +570,7 @@ export async function upsertSubmission(input: {
     studentUid: input.studentUid,
     classId: input.classId,
     assignmentId: input.assignmentId,
-    studentName: input.studentName.slice(0, 80),
+    studentName: safePublicLabel(input.studentName, 'Öğrenci').slice(0, 80),
     status: input.status,
     score: Math.max(0, Math.min(100, Math.round(input.score))),
     updatedAt: serverTimestamp(),
@@ -558,7 +583,7 @@ export async function upsertSubmission(input: {
       studentUid: input.studentUid,
       classId: input.classId,
       assignmentId: input.assignmentId,
-      studentName: input.studentName,
+      studentName: safePublicLabel(input.studentName, 'Öğrenci').slice(0, 80),
       status: input.status,
       score: Math.max(0, Math.min(100, Math.round(input.score))),
       completedAt,
@@ -596,7 +621,7 @@ export async function fetchMySubmission(
       studentUid: String(d.studentUid || studentUid),
       classId: String(d.classId || classId),
       assignmentId: String(d.assignmentId || assignmentId),
-      studentName: String(d.studentName || ''),
+      studentName: safePublicLabel(String(d.studentName || ''), 'Öğrenci'),
       status: (d.status as SubmissionStatus) || 'not_started',
       score: typeof d.score === 'number' ? d.score : 0,
       completedAt: typeof d.completedAt === 'string' ? d.completedAt : undefined,
@@ -624,7 +649,7 @@ export async function fetchAssignmentSubmissions(
         studentUid: String(d.studentUid || docSnap.id),
         classId: String(d.classId || classId),
         assignmentId: String(d.assignmentId || assignmentId),
-        studentName: String(d.studentName || 'Öğrenci'),
+        studentName: safePublicLabel(String(d.studentName || ''), 'Öğrenci'),
         status: (d.status as SubmissionStatus) || 'not_started',
         score: typeof d.score === 'number' ? d.score : 0,
         completedAt: typeof d.completedAt === 'string' ? d.completedAt : undefined,

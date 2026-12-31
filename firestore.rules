@@ -36,6 +36,13 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidUsername(name) {
+      return name is string
+        && name.size() >= 3
+        && name.size() <= 24
+        && name.matches('^[a-z0-9_.]+$');
+    }
+
     function isValidJoinCode(code) {
       return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
     }
@@ -102,6 +109,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid',
+          'username',
           'displayName',
           'selectedGrade',
           'xp',
@@ -125,6 +133,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.uid == expectedUid
+        && (!('username' in data) || isValidUsername(data.username))
         && data.displayName is string
         && data.displayName.size() >= 1
         && data.displayName.size() <= 80
@@ -148,6 +157,16 @@ service cloud.firestore {
         && (!('vocabMasteredCount' in data) || (data.vocabMasteredCount is int && data.vocabMasteredCount >= 0 && data.vocabMasteredCount <= 50000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameDoc(data, expectedUsername) {
+      return data.keys().hasAll(['username', 'uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['username', 'uid', 'email', 'createdAt'])
+        && data.username == expectedUsername
+        && isValidUsername(data.username)
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.createdAt is timestamp;
     }
 
     function isValidUnitProgress(data, expectedUid, expectedUnitKey) {
@@ -628,7 +647,10 @@ service cloud.firestore {
         && (!('englishXp' in incoming()) || incoming().englishXp == 0)
         && (!('germanXp' in incoming()) || incoming().germanXp == 0)
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (!('username' in incoming())
+            || (existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+                && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == userId));
 
       allow update: if isOwner(userId)
         && isValidUserProfile(incoming(), userId)
@@ -638,13 +660,21 @@ service cloud.firestore {
         && (
           // Allow grade/stage preference update
           incoming().diff(existing()).affectedKeys().hasOnly(['selectedGrade', 'schoolStage', 'updatedAt'])
-          // Allow display name update
+          // Allow display name / username update (must own the claimed username doc)
           || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'updatedAt'])
+              && 'username' in incoming()
+              && isValidUsername(incoming().username)
+              && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+              && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == userId)
           // Allow personal info (fullName, age) update
           || incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'age', 'updatedAt'])
-          // Allow one-time onboarding role selection when role is not yet set
-          || (!('role' in existing())
-              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'schoolStage', 'selectedGrade', 'subjectBranch', 'fullName', 'age', 'updatedAt']))
+          // Allow one-time onboarding role/username selection when role or username is not yet set
+          || ((!('role' in existing()) || !('username' in existing()))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'username', 'displayName', 'schoolStage', 'selectedGrade', 'subjectBranch', 'fullName', 'age', 'updatedAt'])
+              && (!('username' in incoming())
+                  || (existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+                      && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == userId)))
           // Allow XP & learning progress counters update
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'xp',
@@ -739,6 +769,25 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
 
       allow delete: if false;
+    }
+
+    // =========================================================================
+    // Exact-Lookup Username Index (uniqueness + username/password sign-in)
+    // =========================================================================
+    match /usernames/{username} {
+      allow get: if isValidUsername(username);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidUsername(username)
+        && isValidUsernameDoc(incoming(), username)
+        && incoming().uid == request.auth.uid
+        && request.auth.token.email != null
+        && incoming().email.lower() == request.auth.token.email.lower()
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isSignedIn() && existing().uid == request.auth.uid;
     }
 
     // =========================================================================
