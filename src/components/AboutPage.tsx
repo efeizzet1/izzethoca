@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
+  Copy,
   FileText,
   HelpCircle,
   Mail,
-  MessageSquare,
+  Send,
   ShieldCheck,
-  Users,
 } from 'lucide-react';
 
 export type AboutSection = 'about' | 'contact' | 'faq' | 'privacy' | 'terms';
@@ -16,6 +17,7 @@ interface AboutPageProps {
 }
 
 const PORTRAIT_SRC = '/src/assets/images/izzet_hoca_portrait_1798717966129.jpg';
+const CONTACT_EMAIL = 'izzettinefe7@gmail.com';
 
 const FAQ_ITEMS = [
   {
@@ -39,8 +41,22 @@ const FAQ_ITEMS = [
 export function AboutPage({ section = 'about' }: AboutPageProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [imgError, setImgError] = useState(false);
+  const [showContactForm, setShowContactForm] = useState(section === 'contact');
+  const [fullName, setFullName] = useState('');
+  const [message, setMessage] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submittedMailto, setSubmittedMailto] = useState<{
+    url: string;
+    fullName: string;
+    message: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (section === 'contact') {
+      setShowContactForm(true);
+    }
     if (section && section !== 'about') {
       const el = document.getElementById(`about-${section}`);
       if (el) {
@@ -48,6 +64,73 @@ export function AboutPage({ section = 'about' }: AboutPageProps) {
       }
     }
   }, [section]);
+
+  const handleOpenContactForm = () => {
+    setShowContactForm(true);
+    setSubmittedMailto(null);
+    setFormError(null);
+    setCopied(false);
+    setTimeout(() => {
+      nameInputRef.current?.focus();
+    }, 50);
+  };
+
+  const handleContactSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const cleanName = fullName.trim();
+    const cleanMessage = message.trim();
+
+    if (cleanName.length < 2) {
+      setFormError('Lütfen adınızı ve soyadınızı girin.');
+      return;
+    }
+    if (cleanMessage.length < 5) {
+      setFormError('Lütfen en az 5 karakterden oluşan bir mesaj yazın.');
+      return;
+    }
+
+    setFormError(null);
+    const subject = `İzzet Hoca İletişim - ${cleanName}`;
+    const body = `Ad Soyad: ${cleanName}\n\nMesaj:\n${cleanMessage}`;
+    const mailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+    setSubmittedMailto({
+      url: mailtoUrl,
+      fullName: cleanName,
+      message: cleanMessage,
+    });
+    setCopied(false);
+
+    const anchor = document.createElement('a');
+    anchor.href = mailtoUrl;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  };
+
+  const handleCopyMessage = async () => {
+    if (!submittedMailto) return;
+    const text = `Alıcı: ${CONTACT_EMAIL}\nAd Soyad: ${submittedMailto.fullName}\n\nMesaj:\n${submittedMailto.message}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const handleResetContactForm = () => {
+    setSubmittedMailto(null);
+    setFullName('');
+    setMessage('');
+    setFormError(null);
+    setCopied(false);
+    setTimeout(() => {
+      nameInputRef.current?.focus();
+    }, 50);
+  };
 
   return (
     <div className="page-container py-8 sm:py-12 space-y-10">
@@ -149,58 +232,160 @@ export function AboutPage({ section = 'about' }: AboutPageProps) {
         id="about-contact"
         className="scroll-mt-24 bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-8 shadow-xs"
       >
-        <div className="flex items-center gap-2.5 text-[#2E5D68]">
-          <Mail className="w-5 h-5" />
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1C3B42]">
-            İletişim
-          </h2>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2.5 text-[#2E5D68]">
+              <Mail className="w-5 h-5" />
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1C3B42]">
+                İletişim
+              </h2>
+            </div>
+            <p className="mt-2 text-sm text-slate-600 max-w-2xl leading-relaxed">
+              Görüş, öneri, içerik talebi veya sorularınız için aşağıdaki butona
+              tıklayarak bize doğrudan mesaj gönderebilirsiniz.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenContactForm}
+            className="self-start sm:self-auto shrink-0 inline-flex items-center gap-2 rounded-xl bg-[#2E5D68] px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-[#234952] transition-colors cursor-pointer"
+          >
+            <Mail className="w-4 h-4" />
+            Bizimle İletişime Geç
+          </button>
         </div>
-        <p className="mt-2 text-sm text-slate-600 max-w-2xl leading-relaxed">
-          Görüş, öneri, içerik talebi veya teknik destek için aşağıdaki iletişim
-          kanallarımızdan bize ulaşabilirsiniz.
-        </p>
 
-        <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 rounded-xl bg-[#F3F7F8] border border-slate-200/80">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#2E5D68]">
-              <Mail className="w-4 h-4" />
-              E-posta
-            </div>
-            <p className="mt-2 text-sm font-semibold text-slate-900">
-              iletisim@izzethoca.com
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Genel sorular ve iş birlikleri için.
-            </p>
-          </div>
+        {showContactForm && (
+          <div className="mt-6 pt-6 border-t border-slate-200/80">
+            {submittedMailto ? (
+              <div className="rounded-xl bg-[#F3F7F8] border border-[#B8D2D7] p-5 sm:p-6 space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2E5D68] text-white">
+                    <Check className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm sm:text-base font-bold text-[#1C3B42]">
+                      Mesajınız gönderime hazırlandı
+                    </h3>
+                    <p className="mt-1 text-sm text-slate-600 leading-relaxed">
+                      Mesajınız <span className="font-semibold text-[#1C3B42]">{CONTACT_EMAIL}</span>{' '}
+                      adresine yönlendirilmek üzere e-posta uygulamanızda açıldı.
+                      Uygulama otomatik açılmadıysa aşağıdaki bağlantıyı kullanabilir veya
+                      mesajı kopyalayabilirsiniz.
+                    </p>
+                  </div>
+                </div>
 
-          <div className="p-4 rounded-xl bg-[#F3F7F8] border border-slate-200/80">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#2E5D68]">
-              <MessageSquare className="w-4 h-4" />
-              İçerik Önerileri
-            </div>
-            <p className="mt-2 text-sm font-semibold text-slate-900">
-              Worksheets &amp; Ünite Talebi
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Sınıf veya kur düzeyine göre yeni çalışma kağıdı önerebilirsiniz.
-            </p>
-          </div>
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <a
+                    href={submittedMailto.url}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#2E5D68] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#234952] transition-colors"
+                  >
+                    <Mail className="w-4 h-4" />
+                    E-posta Uygulamasında Aç
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleCopyMessage}
+                    className="inline-flex items-center gap-2 rounded-xl bg-white border border-slate-300 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="w-4 h-4 text-emerald-600" />
+                        Kopyalandı
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4" />
+                        Mesajı Kopyala
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetContactForm}
+                    className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-[#2E5D68] hover:bg-[#E5EEF1] transition-colors cursor-pointer"
+                  >
+                    Yeni Mesaj Yaz
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleContactSubmit}
+                className="max-w-2xl rounded-xl bg-[#F3F7F8] border border-slate-200/80 p-5 sm:p-6 space-y-4"
+                noValidate
+              >
+                <div>
+                  <label
+                    htmlFor="contact-full-name"
+                    className="block text-sm font-semibold text-[#1C3B42] mb-1.5"
+                  >
+                    Ad Soyad
+                  </label>
+                  <input
+                    ref={nameInputRef}
+                    id="contact-full-name"
+                    type="text"
+                    required
+                    maxLength={80}
+                    value={fullName}
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    placeholder="Örn: Ahmet Yılmaz"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#2E5D68] focus:outline-none focus:ring-2 focus:ring-[#2E5D68]/20"
+                  />
+                </div>
 
-          <div className="p-4 rounded-xl bg-[#F3F7F8] border border-slate-200/80">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#2E5D68]">
-              <Users className="w-4 h-4" />
-              Öğretmen Desteği
-            </div>
-            <p className="mt-2 text-sm font-semibold text-slate-900">
-              Sınıf ve Ödev Kullanımı
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Sınıf kodu ve ödev takibi için &quot;Diğer &gt; Sınıflarım&quot; bölümünü
-              kullanın.
-            </p>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="contact-message"
+                      className="block text-sm font-semibold text-[#1C3B42]"
+                    >
+                      Mesajınız
+                    </label>
+                    <span className="text-xs text-slate-400">
+                      {message.length}/2000
+                    </span>
+                  </div>
+                  <textarea
+                    id="contact-message"
+                    required
+                    rows={5}
+                    maxLength={2000}
+                    value={message}
+                    onChange={(e) => {
+                      setMessage(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    placeholder="Mesajınızı buraya yazın..."
+                    className="w-full resize-y rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#2E5D68] focus:outline-none focus:ring-2 focus:ring-[#2E5D68]/20"
+                  />
+                </div>
+
+                {formError && (
+                  <p className="text-xs font-semibold text-rose-600" role="alert">
+                    {formError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end pt-1">
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#2E5D68] px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-[#234952] transition-colors cursor-pointer"
+                  >
+                    <Send className="w-4 h-4" />
+                    Mesaj Gönder
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
-        </div>
+        )}
       </section>
 
       {/* Sıkça Sorulan Sorular */}

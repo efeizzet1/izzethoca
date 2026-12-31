@@ -60,7 +60,7 @@ export default function Footer({ onNavigate, onOpenAbout }: FooterProps) {
                   onClick={() => onOpenAbout('contact')}
                   className="font-semibold text-[#2E5D68] hover:underline cursor-pointer"
                 >
-                  iletisim@izzethoca.com
+                  Bizimle İletişime Geç
                 </button>
               </p>
             </div>
