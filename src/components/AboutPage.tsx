@@ -2,13 +2,21 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
-  Copy,
   FileText,
   HelpCircle,
   Mail,
   Send,
   ShieldCheck,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import {
+  CONTACT_FULL_NAME_MAX,
+  CONTACT_FULL_NAME_MIN,
+  CONTACT_MESSAGE_MAX,
+  CONTACT_MESSAGE_MIN,
+  submitContactMessage,
+} from '../lib/contactMessagesApi';
+import { ContactInboxPanel } from './ContactInboxPanel';
 
 export type AboutSection = 'about' | 'contact' | 'faq' | 'privacy' | 'terms';
 
@@ -17,7 +25,6 @@ interface AboutPageProps {
 }
 
 const PORTRAIT_SRC = '/src/assets/images/izzet_hoca_portrait_1798717966129.jpg';
-const CONTACT_EMAIL = 'izzettinefe7@gmail.com';
 
 const FAQ_ITEMS = [
   {
@@ -39,18 +46,16 @@ const FAQ_ITEMS = [
 ];
 
 export function AboutPage({ section = 'about' }: AboutPageProps) {
+  const { isAdmin } = useAuth();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [imgError, setImgError] = useState(false);
   const [showContactForm, setShowContactForm] = useState(section === 'contact');
   const [fullName, setFullName] = useState('');
   const [message, setMessage] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-  const [submittedMailto, setSubmittedMailto] = useState<{
-    url: string;
-    fullName: string;
-    message: string;
-  } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedSuccess, setSubmittedSuccess] = useState(false);
+  const [inboxRefreshKey, setInboxRefreshKey] = useState(0);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -67,66 +72,57 @@ export function AboutPage({ section = 'about' }: AboutPageProps) {
 
   const handleOpenContactForm = () => {
     setShowContactForm(true);
-    setSubmittedMailto(null);
+    setSubmittedSuccess(false);
     setFormError(null);
-    setCopied(false);
     setTimeout(() => {
       nameInputRef.current?.focus();
     }, 50);
   };
 
-  const handleContactSubmit = (e: FormEvent) => {
+  const handleContactSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const cleanName = fullName.trim();
     const cleanMessage = message.trim();
 
-    if (cleanName.length < 2) {
+    if (cleanName.length < CONTACT_FULL_NAME_MIN) {
       setFormError('Lütfen adınızı ve soyadınızı girin.');
       return;
     }
-    if (cleanMessage.length < 5) {
+    if (cleanMessage.length < CONTACT_MESSAGE_MIN) {
       setFormError('Lütfen en az 5 karakterden oluşan bir mesaj yazın.');
       return;
     }
 
+    setSubmitting(true);
     setFormError(null);
-    const subject = `İzzet Hoca İletişim - ${cleanName}`;
-    const body = `Ad Soyad: ${cleanName}\n\nMesaj:\n${cleanMessage}`;
-    const mailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-
-    setSubmittedMailto({
-      url: mailtoUrl,
-      fullName: cleanName,
-      message: cleanMessage,
-    });
-    setCopied(false);
-
-    const anchor = document.createElement('a');
-    anchor.href = mailtoUrl;
-    anchor.style.display = 'none';
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-  };
-
-  const handleCopyMessage = async () => {
-    if (!submittedMailto) return;
-    const text = `Alıcı: ${CONTACT_EMAIL}\nAd Soyad: ${submittedMailto.fullName}\n\nMesaj:\n${submittedMailto.message}`;
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopied(false);
+      await submitContactMessage({
+        fullName: cleanName,
+        message: cleanMessage,
+      });
+      setSubmittedSuccess(true);
+      setFullName('');
+      setMessage('');
+      if (isAdmin) {
+        setInboxRefreshKey((k) => k + 1);
+      }
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
+      if (raw.toLowerCase().includes('permission') || raw.toLowerCase().includes('insufficient')) {
+        setFormError('Mesaj şu anda kaydedilemedi. Lütfen biraz sonra tekrar deneyin.');
+      } else {
+        setFormError('Mesaj gönderilirken bir hata oluştu. Lütfen tekrar deneyin.');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleResetContactForm = () => {
-    setSubmittedMailto(null);
+    setSubmittedSuccess(false);
     setFullName('');
     setMessage('');
     setFormError(null);
-    setCopied(false);
     setTimeout(() => {
       nameInputRef.current?.focus();
     }, 50);
@@ -258,54 +254,28 @@ export function AboutPage({ section = 'about' }: AboutPageProps) {
 
         {showContactForm && (
           <div className="mt-6 pt-6 border-t border-slate-200/80">
-            {submittedMailto ? (
-              <div className="rounded-xl bg-[#F3F7F8] border border-[#B8D2D7] p-5 sm:p-6 space-y-4">
+            {submittedSuccess ? (
+              <div className="max-w-2xl rounded-xl bg-[#F3F7F8] border border-[#B8D2D7] p-5 sm:p-6 space-y-4">
                 <div className="flex items-start gap-3">
                   <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2E5D68] text-white">
                     <Check className="w-4 h-4" />
                   </div>
                   <div>
                     <h3 className="text-sm sm:text-base font-bold text-[#1C3B42]">
-                      Mesajınız gönderime hazırlandı
+                      Mesajınız başarıyla iletildi
                     </h3>
                     <p className="mt-1 text-sm text-slate-600 leading-relaxed">
-                      Mesajınız <span className="font-semibold text-[#1C3B42]">{CONTACT_EMAIL}</span>{' '}
-                      adresine yönlendirilmek üzere e-posta uygulamanızda açıldı.
-                      Uygulama otomatik açılmadıysa aşağıdaki bağlantıyı kullanabilir veya
-                      mesajı kopyalayabilirsiniz.
+                      Teşekkür ederiz. Mesajınız güvenli şekilde kaydedildi ve en kısa
+                      sürede incelenecektir.
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                  <a
-                    href={submittedMailto.url}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#2E5D68] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#234952] transition-colors"
-                  >
-                    <Mail className="w-4 h-4" />
-                    E-posta Uygulamasında Aç
-                  </a>
-                  <button
-                    type="button"
-                    onClick={handleCopyMessage}
-                    className="inline-flex items-center gap-2 rounded-xl bg-white border border-slate-300 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="w-4 h-4 text-emerald-600" />
-                        Kopyalandı
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4" />
-                        Mesajı Kopyala
-                      </>
-                    )}
-                  </button>
                   <button
                     type="button"
                     onClick={handleResetContactForm}
-                    className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-[#2E5D68] hover:bg-[#E5EEF1] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#2E5D68] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#234952] transition-colors cursor-pointer"
                   >
                     Yeni Mesaj Yaz
                   </button>
@@ -313,7 +283,7 @@ export function AboutPage({ section = 'about' }: AboutPageProps) {
               </div>
             ) : (
               <form
-                onSubmit={handleContactSubmit}
+                onSubmit={(e) => void handleContactSubmit(e)}
                 className="max-w-2xl rounded-xl bg-[#F3F7F8] border border-slate-200/80 p-5 sm:p-6 space-y-4"
                 noValidate
               >
@@ -329,14 +299,15 @@ export function AboutPage({ section = 'about' }: AboutPageProps) {
                     id="contact-full-name"
                     type="text"
                     required
-                    maxLength={80}
+                    maxLength={CONTACT_FULL_NAME_MAX}
                     value={fullName}
                     onChange={(e) => {
                       setFullName(e.target.value);
                       if (formError) setFormError(null);
                     }}
                     placeholder="Örn: Ahmet Yılmaz"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#2E5D68] focus:outline-none focus:ring-2 focus:ring-[#2E5D68]/20"
+                    disabled={submitting}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#2E5D68] focus:outline-none focus:ring-2 focus:ring-[#2E5D68]/20 disabled:opacity-60"
                   />
                 </div>
 
@@ -348,22 +319,23 @@ export function AboutPage({ section = 'about' }: AboutPageProps) {
                     >
                       Mesajınız
                     </label>
-                    <span className="text-xs text-slate-400">
-                      {message.length}/2000
+                    <span className="text-xs text-slate-400 tabular-nums">
+                      {message.length}/{CONTACT_MESSAGE_MAX}
                     </span>
                   </div>
                   <textarea
                     id="contact-message"
                     required
                     rows={5}
-                    maxLength={2000}
+                    maxLength={CONTACT_MESSAGE_MAX}
                     value={message}
                     onChange={(e) => {
                       setMessage(e.target.value);
                       if (formError) setFormError(null);
                     }}
                     placeholder="Mesajınızı buraya yazın..."
-                    className="w-full resize-y rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#2E5D68] focus:outline-none focus:ring-2 focus:ring-[#2E5D68]/20"
+                    disabled={submitting}
+                    className="w-full resize-y rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#2E5D68] focus:outline-none focus:ring-2 focus:ring-[#2E5D68]/20 disabled:opacity-60"
                   />
                 </div>
 
@@ -376,14 +348,21 @@ export function AboutPage({ section = 'about' }: AboutPageProps) {
                 <div className="flex items-center justify-end pt-1">
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#2E5D68] px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-[#234952] transition-colors cursor-pointer"
+                    disabled={submitting}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#2E5D68] px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-[#234952] disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
-                    Mesaj Gönder
+                    {submitting ? 'Gönderiliyor...' : 'Mesaj Gönder'}
                   </button>
                 </div>
               </form>
             )}
+          </div>
+        )}
+
+        {isAdmin && (
+          <div className="mt-6 pt-6 border-t border-slate-200/80">
+            <ContactInboxPanel refreshKey={inboxRefreshKey} />
           </div>
         )}
       </section>

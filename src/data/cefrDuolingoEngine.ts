@@ -210,10 +210,194 @@ function getTargetGroupCount(level: CefrLevelId, unitCount: number): number {
   return Math.min(8, unitCount);
 }
 
+interface ThemeBlueprint {
+  titleEn: string;
+  subtitleEn: string;
+  titleDe: string;
+  subtitleDe: string;
+  pattern: CircleKind[];
+  labelsEn: string[];
+  labelsDe: string[];
+}
+
+const TEN_THEME_BLUEPRINTS: ThemeBlueprint[] = [
+  {
+    titleEn: 'Theme 1: Core Vocabulary',
+    subtitleEn: 'Key words, picture cues, listening & quick matches',
+    titleDe: 'Thema 1: Grundwortschatz',
+    subtitleDe: 'Schlüsselwörter, Bilder, Hören & Zuordnung',
+    pattern: ['vocab', 'match', 'vocab', 'listen', 'vocab', 'match', 'listen', 'sentence', 'marathon', 'trophy'],
+    labelsEn: ['Word Set 1', 'Quick Match', 'Word Set 2', 'Ear Check', 'Word Set 3', 'Pair Sprint', 'Sound Match', 'Mini Sentence', 'Theme Review', 'Theme Trophy'],
+    labelsDe: ['Wortset 1', 'Zuordnung', 'Wortset 2', 'Hörcheck', 'Wortset 3', 'Paar-Sprint', 'Klangtest', 'Kurzsatz', 'Rückblick', 'Themen-Pokal'],
+  },
+  {
+    titleEn: 'Theme 2: Everyday Words',
+    subtitleEn: 'Expand your active word pool with visual practice',
+    titleDe: 'Thema 2: Alltagswörter',
+    subtitleDe: 'Aktiven Wortschatz mit Bildern erweitern',
+    pattern: ['vocab', 'listen', 'match', 'vocab', 'sentence', 'match', 'vocab', 'listen', 'marathon', 'trophy'],
+    labelsEn: ['Word Set 4', 'Audio Pick', 'Word Match', 'Word Set 5', 'Phrase Build', 'Speed Pairs', 'Word Set 6', 'Listen Drill', 'Theme Review', 'Theme Trophy'],
+    labelsDe: ['Wortset 4', 'Hörwahl', 'Zuordnung', 'Wortset 5', 'Satzübung', 'Schnellpaar', 'Wortset 6', 'Hörtraining', 'Rückblick', 'Themen-Pokal'],
+  },
+  {
+    titleEn: 'Theme 3: Listening Lab',
+    subtitleEn: 'Sharpen ear recognition and pronunciation clarity',
+    titleDe: 'Thema 3: Hörtraining',
+    subtitleDe: 'Hörverstehen und Aussprache gezielt schärfen',
+    pattern: ['listen', 'vocab', 'listen', 'match', 'listen', 'sentence', 'listen', 'speaking', 'marathon', 'trophy'],
+    labelsEn: ['Listen 1', 'Key Terms', 'Listen 2', 'Sound Pairs', 'Listen 3', 'Hear & Build', 'Listen 4', 'Reply Check', 'Audio Sprint', 'Theme Trophy'],
+    labelsDe: ['Hören 1', 'Schlüsselwörter', 'Hören 2', 'Klangpaare', 'Hören 3', 'Hören & Bauen', 'Hören 4', 'Antwortcheck', 'Hör-Sprint', 'Themen-Pokal'],
+  },
+  {
+    titleEn: 'Theme 4: Grammar Foundations',
+    subtitleEn: 'Master core structures, blanks & sentence accuracy',
+    titleDe: 'Thema 4: Grammatik-Grundlagen',
+    subtitleDe: 'Zentrale Strukturen, Lückentexte & Sicherheit',
+    pattern: ['grammar', 'sentence', 'grammar', 'match', 'grammar', 'sentence', 'listen', 'grammar', 'marathon', 'trophy'],
+    labelsEn: ['Rule Focus 1', 'Structure Build', 'Rule Focus 2', 'Form Match', 'Rule Focus 3', 'Pattern Lab', 'Audio Grammar', 'Accuracy Drill', 'Grammar Check', 'Theme Trophy'],
+    labelsDe: ['Regel 1', 'Strukturbau', 'Regel 2', 'Formenpaar', 'Regel 3', 'Musterübung', 'Hörgrammatik', 'Präzision', 'Grammatiktest', 'Themen-Pokal'],
+  },
+  {
+    titleEn: 'Theme 5: Sentence Builder',
+    subtitleEn: 'Combine words naturally into confident sentences',
+    titleDe: 'Thema 5: Satzbau',
+    subtitleDe: 'Wörter sicher zu klaren Sätzen verbinden',
+    pattern: ['sentence', 'vocab', 'sentence', 'grammar', 'sentence', 'listen', 'sentence', 'match', 'marathon', 'trophy'],
+    labelsEn: ['Tile Order 1', 'Word Support', 'Tile Order 2', 'Frame Check', 'Tile Order 3', 'Audio Order', 'Tile Order 4', 'Link Match', 'Sentence Run', 'Theme Trophy'],
+    labelsDe: ['Satzbau 1', 'Wortstütze', 'Satzbau 2', 'Satzrahmen', 'Satzbau 3', 'Hörreihenfolge', 'Satzbau 4', 'Zuordnung', 'Satz-Sprint', 'Themen-Pokal'],
+  },
+  {
+    titleEn: 'Theme 6: Reading Comprehension',
+    subtitleEn: 'Short texts, context clues & vocabulary check',
+    titleDe: 'Thema 6: Leseverstehen',
+    subtitleDe: 'Kurze Texte, Kontext & Wortschatzcheck',
+    pattern: ['reading', 'vocab', 'reading', 'match', 'reading', 'listen', 'reading', 'sentence', 'marathon', 'trophy'],
+    labelsEn: ['Mini Text 1', 'Story Words', 'Mini Text 2', 'Meaning Match', 'Mini Text 3', 'Listen Along', 'Mini Text 4', 'Summary Build', 'Reading Check', 'Theme Trophy'],
+    labelsDe: ['Kurztext 1', 'Textwörter', 'Kurztext 2', 'Bedeutung', 'Kurztext 3', 'Mithören', 'Kurztext 4', 'Satzbildung', 'Lesetest', 'Themen-Pokal'],
+  },
+  {
+    titleEn: 'Theme 7: Natural Dialogue',
+    subtitleEn: 'Everyday conversations, prompts & natural replies',
+    titleDe: 'Thema 7: Natürlicher Dialog',
+    subtitleDe: 'Alltagsgespräche und natürliche Antworten',
+    pattern: ['speaking', 'listen', 'speaking', 'match', 'speaking', 'sentence', 'speaking', 'vocab', 'marathon', 'trophy'],
+    labelsEn: ['Dialogue 1', 'Hear Prompt', 'Dialogue 2', 'Reply Match', 'Dialogue 3', 'Build Reply', 'Dialogue 4', 'Useful Words', 'Speaking Run', 'Theme Trophy'],
+    labelsDe: ['Dialog 1', 'Frage hören', 'Dialog 2', 'Antwortpaar', 'Dialog 3', 'Antwort bauen', 'Dialog 4', 'Redemittel', 'Dialog-Sprint', 'Themen-Pokal'],
+  },
+  {
+    titleEn: 'Theme 8: Active Practice',
+    subtitleEn: 'Mixed visual, audio, matching & sentence rounds',
+    titleDe: 'Thema 8: Aktive Praxis',
+    subtitleDe: 'Gemischte Bild-, Hör-, Paar- & Satzrunden',
+    pattern: ['vocab', 'grammar', 'listen', 'reading', 'match', 'speaking', 'sentence', 'listen', 'marathon', 'trophy'],
+    labelsEn: ['Visual Recall', 'Grammar Mix', 'Ear Drill', 'Context Read', 'Fast Match', 'Quick Chat', 'Build It', 'Audio Recall', 'Mixed Round', 'Theme Trophy'],
+    labelsDe: ['Bildabruf', 'Grammatikmix', 'Hördrill', 'Kontextlesen', 'Schnellpaar', 'Kurzdialog', 'Satzbildung', 'Hörabruf', 'Mix-Runde', 'Themen-Pokal'],
+  },
+  {
+    titleEn: 'Theme 9: Speed Mastery',
+    subtitleEn: 'Rapid recall across the full 100+ word unit pool',
+    titleDe: 'Thema 9: Schnelltraining',
+    subtitleDe: 'Schnelle Wiederholung aus dem gesamten Wortpool',
+    pattern: ['marathon', 'match', 'listen', 'sentence', 'marathon', 'grammar', 'reading', 'speaking', 'marathon', 'trophy'],
+    labelsEn: ['Speed Mix 1', 'Rapid Match', 'Fast Audio', 'Quick Tiles', 'Speed Mix 2', 'Form Sprint', 'Fast Read', 'Fast Reply', 'Final Warmup', 'Theme Trophy'],
+    labelsDe: ['Schnellmix 1', 'Blitzpaar', 'Schnellhören', 'Satztempo', 'Schnellmix 2', 'Form-Sprint', 'Schnelllesen', 'Blitzantwort', 'Endspurt', 'Themen-Pokal'],
+  },
+  {
+    titleEn: 'Theme 10: UNIT Finale',
+    subtitleEn: 'Complete every challenge to claim the UNIT Trophy',
+    titleDe: 'Thema 10: UNIT-Finale',
+    subtitleDe: 'Meistere alle Schritte für den großen UNIT-Pokal',
+    pattern: ['match', 'listen', 'grammar', 'reading', 'speaking', 'sentence', 'vocab', 'marathon', 'marathon', 'trophy'],
+    labelsEn: ['Final Match', 'Final Listen', 'Final Grammar', 'Final Reading', 'Final Dialogue', 'Final Writing', 'Full Word Pool', 'Mastery Run 1', 'Mastery Run 2', 'UNIT Trophy'],
+    labelsDe: ['Final-Paar', 'Final-Hören', 'Final-Grammatik', 'Final-Lesen', 'Final-Dialog', 'Final-Satzbau', 'Wortpool-Check', 'Meisterrunde 1', 'Meisterrunde 2', 'UNIT-Pokal'],
+  },
+];
+
 /**
- * Splits a level's CefrTreeUnits into exactly 10 balanced thematic groups (for A1–B2)
- * or 8 groups (for C1–C2). When there are 12 units for 10 groups, groups 9 & 10 hold 2
- * complementary themed units each — creating even richer 12–14 circle trees!
+ * Generates exactly 10 rich themes with exactly 10 PART circles each (100 PARTs per UNIT).
+ * Shared by both CEFR courses (A1–C2 EN/DE) and school grades (Grades 2–12 EN/DE).
+ */
+export function buildTenByTenThemes(params: {
+  groupId: string;
+  lang: CourseLanguage;
+  level: CefrLevelId;
+  primaryUnit: CefrTreeUnit;
+  secondaryUnit?: CefrTreeUnit;
+}): { themes: CefrGroupTheme[]; allCircles: CefrCircleNode[] } {
+  const { groupId, lang, level, primaryUnit, secondaryUnit } = params;
+  const isEn = lang === 'en';
+  const themes: CefrGroupTheme[] = [];
+  const allCircles: CefrCircleNode[] = [];
+  let globalOrder = 1;
+
+  TEN_THEME_BLUEPRINTS.forEach((bp, tIdx) => {
+    const targetUnit =
+      secondaryUnit && tIdx >= 5 && tIdx < 9
+        ? secondaryUnit
+        : secondaryUnit && tIdx === 9
+        ? primaryUnit
+        : primaryUnit;
+
+    const subtitleTr =
+      tIdx === 3
+        ? targetUnit.grammar.formula || (isEn ? bp.subtitleEn : bp.subtitleDe)
+        : isEn
+        ? bp.subtitleEn
+        : bp.subtitleDe;
+
+    const circles: CefrCircleNode[] = bp.pattern.map((kind, pIdx) => {
+      const globalNo = globalOrder++;
+      const localPartNo = pIdx + 1;
+      const isGrandTrophy = tIdx === 9 && pIdx === 9;
+      const isThemeTrophy = pIdx === 9;
+      const xpReward = isGrandTrophy
+        ? 60
+        : isThemeTrophy
+        ? 35
+        : kind === 'marathon'
+        ? 25
+        : kind === 'reading' || kind === 'speaking'
+        ? 20
+        : kind === 'grammar' || kind === 'sentence' || kind === 'listen'
+        ? 20
+        : 15;
+
+      const labelText = isEn ? bp.labelsEn[pIdx] : bp.labelsDe[pIdx];
+      const themePrefix = isEn ? `Theme ${tIdx + 1}` : `Thema ${tIdx + 1}`;
+      const node: CefrCircleNode = {
+        id: `${groupId}-c${globalNo}`,
+        groupId,
+        order: globalNo,
+        themeIndex: tIdx,
+        kind,
+        labelTr: `PART ${localPartNo}`,
+        subtitleTr: `${themePrefix} · ${labelText}`,
+        xpReward,
+        vocabOffset: (tIdx * 10 + pIdx * 3) % 100,
+        unit: targetUnit,
+        lang,
+        level,
+      };
+      allCircles.push(node);
+      return node;
+    });
+
+    themes.push({
+      id: `${groupId}-t${tIdx + 1}`,
+      index: tIdx + 1,
+      titleTr: isEn ? bp.titleEn : bp.titleDe,
+      subtitleTr,
+      unit: targetUnit,
+      circles,
+    });
+  });
+
+  return { themes, allCircles };
+}
+
+/**
+ * Splits a level's CefrTreeUnits into balanced thematic groups (10 groups for A1–B2, 8 for C1–C2).
+ * Every single UNIT contains exactly 10 themes × 10 PARTs = 100 PARTs.
  */
 export function getCefrGroups(
   lang: CourseLanguage,
@@ -224,7 +408,6 @@ export function getCefrGroups(
   const buckets: CefrTreeUnit[][] = Array.from({ length: groupCount }, () => []);
 
   if (units.length === 12 && groupCount === 10) {
-    // 1..8 single unit, 9 gets units[8]+units[9], 10 gets units[10]+units[11]
     for (let i = 0; i < 8; i++) buckets[i].push(units[i]);
     buckets[8].push(units[8], units[9]);
     buckets[9].push(units[10], units[11]);
@@ -247,229 +430,20 @@ export function getCefrGroups(
       : primary.titleTarget;
 
     const subtitleTr = secondary
-      ? `${primary.level} · ${primary.estimatedMinutes + secondary.estimatedMinutes} ${isEn ? 'min' : 'Min.'} · ${primary.reading.title} & ${secondary.reading.title}`
-      : `${primary.level} · ${primary.estimatedMinutes} ${isEn ? 'min' : 'Min.'} · ${primary.reading.title}`;
+      ? `${primary.level} · 10 ${isEn ? 'Themes' : 'Themen'} · 100 PART · ${primary.reading.title} & ${secondary.reading.title}`
+      : `${primary.level} · 10 ${isEn ? 'Themes' : 'Themen'} · 100 PART · ${primary.reading.title}`;
 
     const domainLabels = Array.from(
       new Set(groupUnits.map((u) => LIFE_DOMAIN_MAP[u.domain].labelTr))
     );
 
-    const themes: CefrGroupTheme[] = [];
-    const allCircles: CefrCircleNode[] = [];
-    let circleOrder = 1;
-
-    if (!secondary) {
-      // Single-unit group → 3 rich thematic sections, 11 round Duolingo circles!
-      const themeDefs: {
-        titleTr: string;
-        subtitleTr: string;
-        specs: {
-          kind: CircleKind;
-          labelTr: string;
-          subtitleTr: string;
-          xp: number;
-          offset: number;
-        }[];
-      }[] = isEn
-        ? [
-            {
-              titleTr: 'Theme 1: Core Vocabulary & Listening',
-              subtitleTr: 'Discover, listen, and match words step by step',
-              specs: [
-                { kind: 'vocab', labelTr: 'Vocabulary 1', subtitleTr: 'Learn core words', xp: 15, offset: 0 },
-                { kind: 'match', labelTr: 'Matching', subtitleTr: 'Match meanings quickly', xp: 15, offset: 0 },
-                { kind: 'vocab', labelTr: 'Vocabulary 2', subtitleTr: 'New word set', xp: 15, offset: 4 },
-                { kind: 'listen', labelTr: 'Listening 1', subtitleTr: 'Pick what you hear', xp: 20, offset: 2 },
-              ],
-            },
-            {
-              titleTr: 'Theme 2: Grammar & Sentence Building',
-              subtitleTr: primary.grammar.formula,
-              specs: [
-                { kind: 'grammar', labelTr: 'Grammar', subtitleTr: primary.grammar.formula, xp: 20, offset: 6 },
-                { kind: 'sentence', labelTr: 'Sentences', subtitleTr: 'Build sentences with tiles', xp: 20, offset: 8 },
-                { kind: 'vocab', labelTr: 'Vocabulary 3', subtitleTr: 'Expanded vocabulary', xp: 15, offset: 10 },
-              ],
-            },
-            {
-              titleTr: 'Theme 3: Dialogue, Reading & Trophy',
-              subtitleTr: 'Real-life practice and UNIT final challenge',
-              specs: [
-                { kind: 'reading', labelTr: 'Short Reading', subtitleTr: 'Read & understand', xp: 25, offset: 12 },
-                { kind: 'speaking', labelTr: 'Dialogue', subtitleTr: 'Choose natural replies', xp: 25, offset: 14 },
-                { kind: 'marathon', labelTr: 'Quick Review', subtitleTr: 'Mixed mastery round', xp: 25, offset: 16 },
-                { kind: 'trophy', labelTr: 'UNIT Trophy', subtitleTr: 'Complete the final quiz', xp: 50, offset: 0 },
-              ],
-            },
-          ]
-        : [
-            {
-              titleTr: 'Thema 1: Grundwortschatz & Hören',
-              subtitleTr: 'Wörter einzeln entdecken, hören und zuordnen',
-              specs: [
-                { kind: 'vocab', labelTr: 'Wortschatz 1', subtitleTr: 'Erste Wörter lernen', xp: 15, offset: 0 },
-                { kind: 'match', labelTr: 'Zuordnung', subtitleTr: 'Bedeutungen zuordnen', xp: 15, offset: 0 },
-                { kind: 'vocab', labelTr: 'Wortschatz 2', subtitleTr: 'Neues Wortset', xp: 15, offset: 4 },
-                { kind: 'listen', labelTr: 'Hören 1', subtitleTr: 'Gehörtes auswählen', xp: 20, offset: 2 },
-              ],
-            },
-            {
-              titleTr: 'Thema 2: Grammatik & Satzbau',
-              subtitleTr: primary.grammar.formula,
-              specs: [
-                { kind: 'grammar', labelTr: 'Grammatik', subtitleTr: primary.grammar.formula, xp: 20, offset: 6 },
-                { kind: 'sentence', labelTr: 'Satzbau', subtitleTr: 'Sätze mit Bausteinen', xp: 20, offset: 8 },
-                { kind: 'vocab', labelTr: 'Wortschatz 3', subtitleTr: 'Erweiterter Wortschatz', xp: 15, offset: 10 },
-              ],
-            },
-            {
-              titleTr: 'Thema 3: Dialog, Lesen & Pokal',
-              subtitleTr: 'Alltagspraxis und UNIT-Abschlussprüfung',
-              specs: [
-                { kind: 'reading', labelTr: 'Kurzes Lesen', subtitleTr: 'Lesen & verstehen', xp: 25, offset: 12 },
-                { kind: 'speaking', labelTr: 'Dialog', subtitleTr: 'Natürliche Antwort wählen', xp: 25, offset: 14 },
-                { kind: 'marathon', labelTr: 'Schnelltest', subtitleTr: 'Gemischte Wiederholung', xp: 25, offset: 16 },
-                { kind: 'trophy', labelTr: 'UNIT-Pokal', subtitleTr: 'Abschluss bestehen', xp: 50, offset: 0 },
-              ],
-            },
-          ];
-
-      themeDefs.forEach((tDef, tIdx) => {
-        const circles: CefrCircleNode[] = tDef.specs.map((spec) => {
-          const partNo = circleOrder++;
-          const node: CefrCircleNode = {
-            id: `${groupId}-c${partNo}`,
-            groupId,
-            order: partNo,
-            themeIndex: tIdx,
-            kind: spec.kind,
-            labelTr: `PART ${partNo}`,
-            subtitleTr: `${spec.labelTr} · ${spec.subtitleTr}`,
-            xpReward: spec.xp,
-            vocabOffset: spec.offset,
-            unit: primary,
-            lang,
-            level,
-          };
-          allCircles.push(node);
-          return node;
-        });
-
-        themes.push({
-          id: `${groupId}-t${tIdx + 1}`,
-          index: tIdx + 1,
-          titleTr: tDef.titleTr,
-          subtitleTr: tDef.subtitleTr,
-          unit: primary,
-          circles,
-        });
-      });
-    } else {
-      // Two-unit combined group → 3 rich thematic sections, 12 round Duolingo circles!
-      const combinedDefs = isEn
-        ? [
-            {
-              titleTr: `Theme 1: ${primary.titleTarget}`,
-              subtitleTr: primary.reading.title,
-              unit: primary,
-              specs: [
-                { kind: 'vocab' as CircleKind, labelTr: 'Vocabulary 1', subtitleTr: 'First word set', xp: 15, offset: 0 },
-                { kind: 'match' as CircleKind, labelTr: 'Match', subtitleTr: 'Quick matching', xp: 15, offset: 2 },
-                { kind: 'grammar' as CircleKind, labelTr: 'Grammar 1', subtitleTr: primary.grammar.formula, xp: 20, offset: 4 },
-                { kind: 'listen' as CircleKind, labelTr: 'Listening 1', subtitleTr: 'Ear training', xp: 20, offset: 6 },
-              ],
-            },
-            {
-              titleTr: `Theme 2: ${secondary.titleTarget}`,
-              subtitleTr: secondary.reading.title,
-              unit: secondary,
-              specs: [
-                { kind: 'vocab' as CircleKind, labelTr: 'Vocabulary 2', subtitleTr: 'New theme words', xp: 15, offset: 0 },
-                { kind: 'sentence' as CircleKind, labelTr: 'Sentences', subtitleTr: 'Arrange the tiles', xp: 20, offset: 3 },
-                { kind: 'grammar' as CircleKind, labelTr: 'Grammar 2', subtitleTr: secondary.grammar.formula, xp: 20, offset: 6 },
-                { kind: 'speaking' as CircleKind, labelTr: 'Dialogue', subtitleTr: 'Pick the natural reply', xp: 25, offset: 8 },
-              ],
-            },
-            {
-              titleTr: 'Theme 3: Mixed Reading & UNIT Trophy',
-              subtitleTr: 'Combine and master both themes',
-              unit: primary,
-              specs: [
-                { kind: 'reading' as CircleKind, labelTr: 'Reading 1', subtitleTr: primary.titleTarget, xp: 25, offset: 10 },
-                { kind: 'reading' as CircleKind, labelTr: 'Reading 2', subtitleTr: secondary.titleTarget, xp: 25, offset: 10, altUnit: secondary },
-                { kind: 'marathon' as CircleKind, labelTr: 'Word Marathon', subtitleTr: 'Mixed speed round', xp: 30, offset: 14 },
-                { kind: 'trophy' as CircleKind, labelTr: 'UNIT Trophy', subtitleTr: 'Final mastery quiz', xp: 60, offset: 0 },
-              ],
-            },
-          ]
-        : [
-            {
-              titleTr: `Thema 1: ${primary.titleTarget}`,
-              subtitleTr: primary.reading.title,
-              unit: primary,
-              specs: [
-                { kind: 'vocab' as CircleKind, labelTr: 'Wortschatz 1', subtitleTr: 'Erstes Wortset', xp: 15, offset: 0 },
-                { kind: 'match' as CircleKind, labelTr: 'Zuordnen', subtitleTr: 'Schnell zuordnen', xp: 15, offset: 2 },
-                { kind: 'grammar' as CircleKind, labelTr: 'Grammatik 1', subtitleTr: primary.grammar.formula, xp: 20, offset: 4 },
-                { kind: 'listen' as CircleKind, labelTr: 'Hören 1', subtitleTr: 'Hörtraining', xp: 20, offset: 6 },
-              ],
-            },
-            {
-              titleTr: `Thema 2: ${secondary.titleTarget}`,
-              subtitleTr: secondary.reading.title,
-              unit: secondary,
-              specs: [
-                { kind: 'vocab' as CircleKind, labelTr: 'Wortschatz 2', subtitleTr: 'Neue Themenwörter', xp: 15, offset: 0 },
-                { kind: 'sentence' as CircleKind, labelTr: 'Satzbau', subtitleTr: 'Wörter ordnen', xp: 20, offset: 3 },
-                { kind: 'grammar' as CircleKind, labelTr: 'Grammatik 2', subtitleTr: secondary.grammar.formula, xp: 20, offset: 6 },
-                { kind: 'speaking' as CircleKind, labelTr: 'Dialog', subtitleTr: 'Natürliche Antwort', xp: 25, offset: 8 },
-              ],
-            },
-            {
-              titleTr: 'Thema 3: Lesen & UNIT-Pokal',
-              subtitleTr: 'Beide Themen verbinden und meistern',
-              unit: primary,
-              specs: [
-                { kind: 'reading' as CircleKind, labelTr: 'Lesen 1', subtitleTr: primary.titleTarget, xp: 25, offset: 10 },
-                { kind: 'reading' as CircleKind, labelTr: 'Lesen 2', subtitleTr: secondary.titleTarget, xp: 25, offset: 10, altUnit: secondary },
-                { kind: 'marathon' as CircleKind, labelTr: 'Wort-Marathon', subtitleTr: 'Gemischte Schnellrunde', xp: 30, offset: 14 },
-                { kind: 'trophy' as CircleKind, labelTr: 'UNIT-Pokal', subtitleTr: 'Abschlussprüfung', xp: 60, offset: 0 },
-              ],
-            },
-          ];
-
-      combinedDefs.forEach((tDef, tIdx) => {
-        const circles: CefrCircleNode[] = tDef.specs.map((spec) => {
-          const targetUnit = 'altUnit' in spec && spec.altUnit ? spec.altUnit : tDef.unit;
-          const partNo = circleOrder++;
-          const node: CefrCircleNode = {
-            id: `${groupId}-c${partNo}`,
-            groupId,
-            order: partNo,
-            themeIndex: tIdx,
-            kind: spec.kind,
-            labelTr: `PART ${partNo}`,
-            subtitleTr: `${spec.labelTr} · ${spec.subtitleTr}`,
-            xpReward: spec.xp,
-            vocabOffset: spec.offset,
-            unit: targetUnit,
-            lang,
-            level,
-          };
-          allCircles.push(node);
-          return node;
-        });
-
-        themes.push({
-          id: `${groupId}-t${tIdx + 1}`,
-          index: tIdx + 1,
-          titleTr: tDef.titleTr,
-          subtitleTr: tDef.subtitleTr,
-          unit: tDef.unit,
-          circles,
-        });
-      });
-    }
+    const { themes, allCircles } = buildTenByTenThemes({
+      groupId,
+      lang,
+      level,
+      primaryUnit: primary,
+      secondaryUnit: secondary,
+    });
 
     return {
       id: groupId,
@@ -506,6 +480,20 @@ export type DuolingoStep =
       pos: string;
       example: string;
       exampleTr: string;
+      category?: string;
+    }
+  | {
+      id: string;
+      type: 'picture_choice';
+      badgeTr: string;
+      promptTr: string;
+      visualWord: string;
+      visualTr: string;
+      visualCategory?: string;
+      speakWord: string;
+      options: string[];
+      answerIndex: number;
+      explanationTr: string;
     }
   | {
       id: string;
@@ -523,6 +511,9 @@ export type DuolingoStep =
       direction: 'to_tr' | 'to_target';
       prompt: string;
       speakPrompt?: string;
+      visualWord?: string;
+      visualTr?: string;
+      visualCategory?: string;
       options: string[];
       answerIndex: number;
       explanationTr: string;
@@ -535,6 +526,9 @@ export type DuolingoStep =
       options: string[];
       answerIndex: number;
       meaningTr: string;
+      visualWord?: string;
+      visualTr?: string;
+      visualCategory?: string;
       explanationTr: string;
     }
   | {
@@ -542,7 +536,7 @@ export type DuolingoStep =
       type: 'match_pairs';
       badgeTr: string;
       instructionTr: string;
-      pairs: { id: string; left: string; right: string }[];
+      pairs: { id: string; left: string; right: string; category?: string }[];
     }
   | {
       id: string;
@@ -551,6 +545,9 @@ export type DuolingoStep =
       promptTr: string;
       targetSentence: string;
       speakSentence: string;
+      visualWord?: string;
+      visualTr?: string;
+      visualCategory?: string;
       tiles: string[];
       explanationTr: string;
     }
@@ -559,6 +556,9 @@ export type DuolingoStep =
       type: 'fill_blank';
       badgeTr: string;
       sentence: string;
+      visualWord?: string;
+      visualTr?: string;
+      visualCategory?: string;
       options: string[];
       answerIndex: number;
       explanationTr: string;
@@ -588,8 +588,7 @@ export type DuolingoStep =
 function seededRotate<T>(arr: T[], seed: number): T[] {
   if (arr.length <= 1) return [...arr];
   const copy = [...arr];
-  // deterministic Fisher-Yates
-  let s = Math.abs(seed * 2654435761) % 2147483647 || 13;
+  let s = Math.abs(Math.floor(seed) * 2654435761) % 2147483647 || 13;
   for (let i = copy.length - 1; i > 0; i--) {
     s = (s * 48271) % 2147483647;
     const j = s % (i + 1);
@@ -604,9 +603,10 @@ function makeChoice(
   seed: number,
   count = 4
 ): { options: string[]; answerIndex: number } {
-  const distractors = Array.from(
+  const uniquePool = Array.from(
     new Set(pool.filter((p) => p && p.trim().toLowerCase() !== correct.trim().toLowerCase()))
-  ).slice(0, count - 1);
+  );
+  const distractors = seededRotate(uniquePool, seed + 97).slice(0, count - 1);
   const raw = [...distractors, correct];
   const options = seededRotate(raw, seed);
   return { options, answerIndex: options.indexOf(correct) };
@@ -620,17 +620,12 @@ function splitSentenceTokens(sentence: string): string[] {
     .filter(Boolean);
 }
 
-function getWordWindow(
-  allWords: ExpandedVocabWord[],
-  start: number,
-  count: number
-): ExpandedVocabWord[] {
-  if (allWords.length === 0) return [];
-  const out: ExpandedVocabWord[] = [];
-  for (let i = 0; i < count; i++) {
-    out.push(allWords[(start + i) % allWords.length]);
-  }
-  return out;
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function stripLeadingArticle(word: string): string {
+  return word.replace(/^(der|die|das|ein|eine|the|a|an)\s+/i, '').trim();
 }
 
 function buildVocabIntroStep(
@@ -648,6 +643,54 @@ function buildVocabIntroStep(
     pos: w.pos,
     example: w.example,
     exampleTr: w.exampleTr,
+    category: w.category,
+  };
+}
+
+function buildPictureChoiceStep(
+  id: string,
+  w: ExpandedVocabWord,
+  allWords: ExpandedVocabWord[],
+  seed: number,
+  askTr = false
+): DuolingoStep {
+  if (askTr) {
+    const { options, answerIndex } = makeChoice(
+      w.tr,
+      allWords.filter((x) => x.word !== w.word).map((x) => x.tr),
+      seed
+    );
+    return {
+      id,
+      type: 'picture_choice',
+      badgeTr: 'Görseli Bul',
+      promptTr: 'Bu görsel hangi anlama geliyor?',
+      visualWord: w.word,
+      visualTr: w.tr,
+      visualCategory: w.category,
+      speakWord: w.word,
+      options,
+      answerIndex,
+      explanationTr: `Görsel: "${w.word}" → "${w.tr}". Örnek: ${w.example}`,
+    };
+  }
+  const { options, answerIndex } = makeChoice(
+    w.word,
+    allWords.filter((x) => x.tr !== w.tr).map((x) => x.word),
+    seed
+  );
+  return {
+    id,
+    type: 'picture_choice',
+    badgeTr: 'Görseli Bul',
+    promptTr: 'Görsele bak ve doğru kelimeyi seç!',
+    visualWord: w.word,
+    visualTr: w.tr,
+    visualCategory: w.category,
+    speakWord: w.word,
+    options,
+    answerIndex,
+    explanationTr: `Görsel: "${w.word}" (${w.tr}). Örnek: ${w.example}`,
   };
 }
 
@@ -671,6 +714,9 @@ function buildTranslateStep(
       direction,
       prompt: w.word,
       speakPrompt: w.word,
+      visualWord: w.word,
+      visualTr: w.tr,
+      visualCategory: w.category,
       options,
       answerIndex,
       explanationTr: `"${w.word}" → "${w.tr}". Örnek: ${w.example}`,
@@ -687,6 +733,9 @@ function buildTranslateStep(
     badgeTr: 'Hedef Dildeki Karşılığı',
     direction,
     prompt: w.tr,
+    visualWord: w.word,
+    visualTr: w.tr,
+    visualCategory: w.category,
     options,
     answerIndex,
     explanationTr: `"${w.tr}" → "${w.word}". Örnek: ${w.example}`,
@@ -712,6 +761,9 @@ function buildListenStep(
     options,
     answerIndex,
     meaningTr: w.tr,
+    visualWord: w.word,
+    visualTr: w.tr,
+    visualCategory: w.category,
     explanationTr: `Duyduğun ifade: "${w.word}" (${w.tr}).`,
   };
 }
@@ -719,13 +771,14 @@ function buildListenStep(
 function buildMatchStep(
   id: string,
   words: ExpandedVocabWord[],
+  allWords: ExpandedVocabWord[],
   seed: number
 ): DuolingoStep {
-  // Ensure unique Turkish labels
   const picked: ExpandedVocabWord[] = [];
   const seenTr = new Set<string>();
   const seenW = new Set<string>();
-  for (const w of seededRotate(words, seed)) {
+  const candidates = [...seededRotate(words, seed), ...seededRotate(allWords, seed + 19)];
+  for (const w of candidates) {
     if (picked.length >= 4) break;
     if (seenTr.has(w.tr.toLowerCase()) || seenW.has(w.word.toLowerCase())) continue;
     seenTr.add(w.tr.toLowerCase());
@@ -741,6 +794,7 @@ function buildMatchStep(
       id: `${id}-p${i}`,
       left: w.word,
       right: w.tr,
+      category: w.category,
     })),
   };
 }
@@ -751,12 +805,15 @@ function buildWordBankStep(
   promptTr: string,
   extraWords: string[],
   seed: number,
-  explanationTr: string
+  explanationTr: string,
+  visual?: ExpandedVocabWord
 ): DuolingoStep {
   const cleanTokens = splitSentenceTokens(sentence);
-  const distractors = extraWords
-    .filter((w) => !cleanTokens.map((t) => t.toLowerCase()).includes(w.toLowerCase()))
-    .slice(0, 2);
+  const lowerTokens = new Set(cleanTokens.map((t) => t.toLowerCase()));
+  const distractors = seededRotate(
+    extraWords.filter((w) => w.length > 2 && !lowerTokens.has(w.toLowerCase())),
+    seed + 41
+  ).slice(0, 2);
   const tiles = seededRotate([...cleanTokens, ...distractors], seed);
   return {
     id,
@@ -765,12 +822,73 @@ function buildWordBankStep(
     promptTr,
     targetSentence: cleanTokens.join(' '),
     speakSentence: sentence,
+    visualWord: visual?.word,
+    visualTr: visual?.tr,
+    visualCategory: visual?.category,
     tiles,
     explanationTr,
   };
 }
 
-export function buildCircleLessonSteps(circle: CefrCircleNode): DuolingoStep[] {
+function buildDynamicFillBlankFromWord(
+  id: string,
+  w: ExpandedVocabWord,
+  allWords: ExpandedVocabWord[],
+  seed: number
+): DuolingoStep | null {
+  const example = w.example?.trim();
+  if (!example || example.includes('___') || example.length < 10) return null;
+
+  const bare = stripLeadingArticle(w.word);
+  if (bare.length < 2 || bare.includes(' ')) return null;
+
+  const regex = new RegExp(`\\b${escapeRegExp(bare)}\\b`, 'i');
+  if (!regex.test(example)) return null;
+
+  const blanked = example.replace(regex, '______');
+  const distractorWords = allWords
+    .filter((x) => x.word.toLowerCase() !== w.word.toLowerCase())
+    .map((x) => stripLeadingArticle(x.word))
+    .filter((x) => x.length >= 2 && !x.includes(' '));
+
+  const { options, answerIndex } = makeChoice(bare, distractorWords, seed);
+  if (options.length < 3) return null;
+
+  return {
+    id,
+    type: 'fill_blank',
+    badgeTr: 'Boşluğu Doldur',
+    sentence: blanked,
+    visualWord: w.word,
+    visualTr: w.tr,
+    visualCategory: w.category,
+    options,
+    answerIndex,
+    explanationTr: `"${bare}" (${w.tr}) — ${w.exampleTr || w.example}`,
+  };
+}
+
+function pickCleanSentenceWord(
+  words: ExpandedVocabWord[],
+  usedSentences: Set<string>,
+  fallback: string
+): { word?: ExpandedVocabWord; sentence: string } {
+  for (const w of words) {
+    const ex = w.example?.trim();
+    if (!ex || usedSentences.has(ex.toLowerCase())) continue;
+    const tokens = splitSentenceTokens(ex);
+    if (tokens.length >= 3 && tokens.length <= 9) {
+      usedSentences.add(ex.toLowerCase());
+      return { word: w, sentence: ex };
+    }
+  }
+  return { sentence: fallback };
+}
+
+export function buildCircleLessonSteps(
+  circle: CefrCircleNode,
+  sessionSeed?: number
+): DuolingoStep[] {
   const { unit, lang, level, vocabOffset, kind, order } = circle;
   const fullBank = getUnitVocabulary100(
     unit.id,
@@ -780,7 +898,7 @@ export function buildCircleLessonSteps(circle: CefrCircleNode): DuolingoStep[] {
     unit.vocab.map((v) => ({ word: v.word, tr: v.tr }))
   );
 
-  // Put unit's curated seed words right at the front so early circles teach core theme words first!
+  // Merge unit curated seed words + full 100+ unit word pool (unique by lowercase word)
   const curated: ExpandedVocabWord[] = unit.vocab.map((v, i) => ({
     id: `${unit.id}-seed-${i}`,
     word: v.word,
@@ -798,27 +916,58 @@ export function buildCircleLessonSteps(circle: CefrCircleNode): DuolingoStep[] {
     ...fullBank.filter((w) => !seen.has(w.word.toLowerCase())),
   ];
 
-  const win = getWordWindow(bank, vocabOffset, 8);
-  const w0 = win[0];
-  const w1 = win[1];
-  const w2 = win[2];
-  const w3 = win[3];
-  const w4 = win[4];
-  const w5 = win[5];
+  // Combine deterministic structural seed with live per-session seed so every user/replay gets fresh draws
+  const baseSeed =
+    order * 31 + unit.unitNumber * 17 + (lang === 'de' ? 101 : 13);
+  const seed =
+    typeof sessionSeed === 'number' && Number.isFinite(sessionSeed)
+      ? Math.abs(Math.floor(sessionSeed) + baseSeed * 13) % 2147483000
+      : baseSeed;
 
-  const distractExtra = bank
-    .slice(vocabOffset + 8, vocabOffset + 14)
-    .map((w) => w.word.split(' ')[0])
-    .filter((w) => w.length > 2);
+  // Dynamic shuffled session pool drawn from the entire 100+ word unit bank:
+  // keep a blend of curated theme words (shifted by offset + sessionSeed) + random picks from the whole bank!
+  const curatedShuffled = seededRotate(curated, seed + vocabOffset * 7);
+  const restShuffled = seededRotate(
+    bank.filter((w) => !seen.has(w.word.toLowerCase())),
+    seed + 313 + vocabOffset * 11
+  );
+  const poolCursor: ExpandedVocabWord[] = [];
+  const addedPool = new Set<string>();
+  const pushUnique = (w: ExpandedVocabWord | undefined) => {
+    if (!w) return;
+    const key = w.word.toLowerCase();
+    if (addedPool.has(key)) return;
+    addedPool.add(key);
+    poolCursor.push(w);
+  };
 
-  const seed = order * 31 + unit.unitNumber * 17 + (lang === 'de' ? 101 : 13);
+  // Interleave curated unit words and random draws from the 100+ word pool so every lesson stays on-topic AND fresh
+  const maxLen = Math.max(curatedShuffled.length, restShuffled.length);
+  for (let i = 0; i < maxLen; i++) {
+    if (i < curatedShuffled.length) pushUnique(curatedShuffled[i]);
+    if (i * 2 < restShuffled.length) pushUnique(restShuffled[i * 2]);
+    if (i * 2 + 1 < restShuffled.length) pushUnique(restShuffled[i * 2 + 1]);
+  }
+  const sessionPool = poolCursor.length > 0 ? poolCursor : bank;
+
+  // Cycle cleanly across 16+ distinct words per lesson
+  const pickWord = (idx: number): ExpandedVocabWord =>
+    sessionPool[(idx + (seed % Math.min(7, sessionPool.length))) % sessionPool.length];
+
+  const w = Array.from({ length: 14 }, (_, i) => pickWord(i));
+  const usedSentences = new Set<string>();
+
+  const distractExtra = seededRotate(bank, seed + 577)
+    .slice(0, 24)
+    .map((item) => stripLeadingArticle(item.word).split(' ')[0])
+    .filter((tok) => tok.length > 2);
 
   const buildUnitFillBlank = (id: string, qSeed: number): DuolingoStep => {
     const fb = unit.writing.fillBlank;
     const fallbacks =
       lang === 'en'
-        ? ['always', 'never', 'quickly', 'really', 'is', 'are', 'do', 'does']
-        : ['immer', 'nicht', 'gerne', 'sehr', 'ist', 'sind', 'habe', 'kann'];
+        ? ['always', 'never', 'quickly', 'really', 'is', 'are', 'do', 'does', 'very', 'often']
+        : ['immer', 'nicht', 'gerne', 'sehr', 'ist', 'sind', 'habe', 'kann', 'heute', 'oft'];
     const { options, answerIndex } = makeChoice(
       fb.answer,
       fallbacks.filter((f) => f.toLowerCase() !== fb.answer.toLowerCase()),
@@ -835,8 +984,64 @@ export function buildCircleLessonSteps(circle: CefrCircleNode): DuolingoStep[] {
     };
   };
 
+  const buildAdaptiveFillBlank = (
+    id: string,
+    candidateWord: ExpandedVocabWord,
+    qSeed: number
+  ): DuolingoStep => {
+    // Try dynamic sentence blank from the chosen word, then scan a few shuffled words, else fall back to unit fillBlank
+    const direct = buildDynamicFillBlankFromWord(id, candidateWord, bank, qSeed);
+    if (direct) return direct;
+    for (let k = 0; k < Math.min(18, sessionPool.length); k++) {
+      const alt = buildDynamicFillBlankFromWord(
+        id,
+        sessionPool[(k + (qSeed % sessionPool.length)) % sessionPool.length],
+        bank,
+        qSeed + k
+      );
+      if (alt) return alt;
+    }
+    return buildUnitFillBlank(id, qSeed);
+  };
+
+  const buildAdaptiveWordBank = (
+    id: string,
+    qSeed: number,
+    preferUnitScramble = false
+  ): DuolingoStep => {
+    if (preferUnitScramble && unit.writing.scrambleSentence) {
+      usedSentences.add(unit.writing.scrambleSentence.toLowerCase());
+      return buildWordBankStep(
+        id,
+        unit.writing.scrambleSentence,
+        'Doğru sıra ile cümleyi oluştur:',
+        distractExtra,
+        qSeed,
+        `Doğru cümle: ${unit.writing.scrambleSentence}`
+      );
+    }
+    const picked = pickCleanSentenceWord(
+      seededRotate(sessionPool, qSeed),
+      usedSentences,
+      unit.writing.scrambleSentence
+    );
+    const promptTr = picked.word
+      ? `"${picked.word.tr}" anlamına gelen ifadeyi içeren cümleyi kur:`
+      : 'Sözcük taşlarıyla doğru cümleyi kur:';
+    return buildWordBankStep(
+      id,
+      picked.sentence,
+      promptTr,
+      distractExtra,
+      qSeed,
+      `Doğru cümle: ${picked.sentence}`,
+      picked.word
+    );
+  };
+
   const buildDynamicReading = (id: string, qSeed: number): DuolingoStep => {
-    const q = unit.reading.questions[qSeed % unit.reading.questions.length];
+    const qs = unit.reading.questions;
+    const q = qs[qSeed % qs.length];
     return {
       id,
       type: 'reading_mini',
@@ -851,7 +1056,8 @@ export function buildCircleLessonSteps(circle: CefrCircleNode): DuolingoStep[] {
   };
 
   const buildDynamicSpeaking = (id: string, qSeed: number): DuolingoStep => {
-    const q = unit.speaking.quiz[qSeed % unit.speaking.quiz.length];
+    const qs = unit.speaking.quiz;
+    const q = qs[qSeed % qs.length];
     return {
       id,
       type: 'speaking_shadow',
@@ -864,46 +1070,76 @@ export function buildCircleLessonSteps(circle: CefrCircleNode): DuolingoStep[] {
     };
   };
 
+  const buildGrammarQuizStep = (id: string, qIdx: number, fallbackWord: ExpandedVocabWord, qSeed: number): DuolingoStep => {
+    const gq = unit.grammar.quiz[qIdx];
+    if (gq) {
+      return {
+        id,
+        type: 'fill_blank',
+        badgeTr: 'Yapı Kontrolü',
+        sentence: gq.q,
+        options: gq.options,
+        answerIndex: gq.answer,
+        explanationTr: gq.explanationTr || unit.grammar.explanationTr,
+      };
+    }
+    return buildAdaptiveFillBlank(id, fallbackWord, qSeed);
+  };
+
   switch (kind) {
     case 'vocab':
+      // 12 rich steps mixing intros, visuals, translations, listening, matching, fill-in & sentence building
       return [
-        buildVocabIntroStep(`${circle.id}-s1`, w0, 'Yeni Sözcük 1'),
-        buildTranslateStep(`${circle.id}-s2`, w0, bank, 'to_tr', seed + 1),
-        buildVocabIntroStep(`${circle.id}-s3`, w1, 'Yeni Sözcük 2'),
-        buildTranslateStep(`${circle.id}-s4`, w1, bank, 'to_target', seed + 2),
-        buildVocabIntroStep(`${circle.id}-s5`, w2, 'Yeni Sözcük 3'),
-        buildListenStep(`${circle.id}-s6`, w2, bank, seed + 3),
-        buildMatchStep(`${circle.id}-s7`, [w0, w1, w2, w3], seed + 4),
+        buildVocabIntroStep(`${circle.id}-s1`, w[0], 'Yeni Sözcük 1'),
+        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 1, false),
+        buildVocabIntroStep(`${circle.id}-s3`, w[1], 'Yeni Sözcük 2'),
+        buildTranslateStep(`${circle.id}-s4`, w[1], bank, 'to_tr', seed + 2),
+        buildVocabIntroStep(`${circle.id}-s5`, w[2], 'Yeni Sözcük 3'),
+        buildListenStep(`${circle.id}-s6`, w[2], bank, seed + 3),
+        buildMatchStep(`${circle.id}-s7`, [w[0], w[1], w[2], w[3]], bank, seed + 4),
+        buildPictureChoiceStep(`${circle.id}-s8`, w[4], bank, seed + 5, true),
+        buildTranslateStep(`${circle.id}-s9`, w[5], bank, 'to_target', seed + 6),
+        buildAdaptiveFillBlank(`${circle.id}-s10`, w[6], seed + 7),
+        buildMatchStep(`${circle.id}-s11`, [w[4], w[5], w[6], w[7]], bank, seed + 8),
+        buildAdaptiveWordBank(`${circle.id}-s12`, seed + 9),
       ];
 
     case 'match':
+      // 12 steps centered on rapid pairing + visual recognition + audio + sentence check
       return [
-        buildMatchStep(`${circle.id}-s1`, [w0, w1, w2, w3], seed + 1),
-        buildTranslateStep(`${circle.id}-s2`, w0, bank, 'to_target', seed + 2),
-        buildListenStep(`${circle.id}-s3`, w1, bank, seed + 3),
-        buildMatchStep(`${circle.id}-s4`, [w2, w3, w4, w5], seed + 4),
-        buildTranslateStep(`${circle.id}-s5`, w4, bank, 'to_tr', seed + 5),
-        buildListenStep(`${circle.id}-s6`, w5, bank, seed + 6),
+        buildMatchStep(`${circle.id}-s1`, [w[0], w[1], w[2], w[3]], bank, seed + 1),
+        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 2, false),
+        buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_target', seed + 3),
+        buildListenStep(`${circle.id}-s4`, w[2], bank, seed + 4),
+        buildMatchStep(`${circle.id}-s5`, [w[4], w[5], w[6], w[7]], bank, seed + 5),
+        buildPictureChoiceStep(`${circle.id}-s6`, w[4], bank, seed + 6, true),
+        buildTranslateStep(`${circle.id}-s7`, w[5], bank, 'to_tr', seed + 7),
+        buildAdaptiveFillBlank(`${circle.id}-s8`, w[6], seed + 8),
+        buildListenStep(`${circle.id}-s9`, w[7], bank, seed + 9),
+        buildMatchStep(`${circle.id}-s10`, [w[8], w[9], w[10], w[11]], bank, seed + 10),
+        buildTranslateStep(`${circle.id}-s11`, w[9], bank, 'to_target', seed + 11),
+        buildAdaptiveWordBank(`${circle.id}-s12`, seed + 12),
       ];
 
     case 'listen':
+      // 12 ear-training & visual reinforcement steps
       return [
-        buildListenStep(`${circle.id}-s1`, w0, bank, seed + 1),
-        buildListenStep(`${circle.id}-s2`, w1, bank, seed + 2),
-        buildTranslateStep(`${circle.id}-s3`, w2, bank, 'to_tr', seed + 3),
-        buildListenStep(`${circle.id}-s4`, w3, bank, seed + 4),
-        buildMatchStep(`${circle.id}-s5`, [w0, w1, w2, w3], seed + 5),
-        buildWordBankStep(
-          `${circle.id}-s6`,
-          w0.example || unit.writing.scrambleSentence,
-          `"${w0.tr}" içeren bu cümleyi kur:`,
-          distractExtra,
-          seed + 6,
-          `Örnek cümle: ${w0.example}`
-        ),
+        buildListenStep(`${circle.id}-s1`, w[0], bank, seed + 1),
+        buildPictureChoiceStep(`${circle.id}-s2`, w[1], bank, seed + 2, false),
+        buildListenStep(`${circle.id}-s3`, w[2], bank, seed + 3),
+        buildTranslateStep(`${circle.id}-s4`, w[3], bank, 'to_tr', seed + 4),
+        buildMatchStep(`${circle.id}-s5`, [w[0], w[1], w[2], w[3]], bank, seed + 5),
+        buildListenStep(`${circle.id}-s6`, w[4], bank, seed + 6),
+        buildAdaptiveWordBank(`${circle.id}-s7`, seed + 7),
+        buildPictureChoiceStep(`${circle.id}-s8`, w[5], bank, seed + 8, true),
+        buildListenStep(`${circle.id}-s9`, w[6], bank, seed + 9),
+        buildAdaptiveFillBlank(`${circle.id}-s10`, w[7], seed + 10),
+        buildMatchStep(`${circle.id}-s11`, [w[4], w[5], w[6], w[7]], bank, seed + 11),
+        buildAdaptiveWordBank(`${circle.id}-s12`, seed + 12),
       ];
 
     case 'grammar':
+      // 12 steps: rule tip, grammar checks, dynamic blanks, visuals, translations, matching & word banks
       return [
         {
           id: `${circle.id}-s1`,
@@ -914,121 +1150,113 @@ export function buildCircleLessonSteps(circle: CefrCircleNode): DuolingoStep[] {
           explanationTr: unit.grammar.explanationTr,
           examples: unit.grammar.examples.slice(0, 3),
         },
-        buildUnitFillBlank(`${circle.id}-s2`, seed + 1),
-        {
-          id: `${circle.id}-s3`,
-          type: 'fill_blank',
-          badgeTr: 'Yapı Kontrolü',
-          sentence: unit.grammar.quiz[0]?.q || unit.writing.fillBlank.sentence,
-          options: unit.grammar.quiz[0]?.options || [w0.word, w1.word, w2.word, w3.word],
-          answerIndex: unit.grammar.quiz[0]?.answer ?? 0,
-          explanationTr: unit.grammar.quiz[0]?.explanationTr || unit.grammar.explanationTr,
-        },
-        buildTranslateStep(`${circle.id}-s4`, w0, bank, 'to_target', seed + 3),
-        buildWordBankStep(
-          `${circle.id}-s5`,
-          unit.writing.scrambleSentence,
-          'Doğru sıra ile cümleyi oluştur:',
-          distractExtra,
-          seed + 4,
-          `Doğru cümle: ${unit.writing.scrambleSentence}`
-        ),
-        buildUnitFillBlank(`${circle.id}-s6`, seed + 5),
+        buildGrammarQuizStep(`${circle.id}-s2`, 0, w[0], seed + 1),
+        buildUnitFillBlank(`${circle.id}-s3`, seed + 2),
+        buildTranslateStep(`${circle.id}-s4`, w[1], bank, 'to_target', seed + 3),
+        buildAdaptiveWordBank(`${circle.id}-s5`, seed + 4, true),
+        buildPictureChoiceStep(`${circle.id}-s6`, w[2], bank, seed + 5, false),
+        buildGrammarQuizStep(`${circle.id}-s7`, 1, w[3], seed + 6),
+        buildAdaptiveFillBlank(`${circle.id}-s8`, w[4], seed + 7),
+        buildListenStep(`${circle.id}-s9`, w[5], bank, seed + 8),
+        buildMatchStep(`${circle.id}-s10`, [w[2], w[3], w[4], w[5]], bank, seed + 9),
+        buildAdaptiveFillBlank(`${circle.id}-s11`, w[6], seed + 10),
+        buildAdaptiveWordBank(`${circle.id}-s12`, seed + 11),
       ];
 
     case 'sentence':
+      // 12 sentence-construction & contextual practice steps
       return [
-        buildWordBankStep(
-          `${circle.id}-s1`,
-          unit.writing.scrambleSentence,
-          'Sözcük taşlarıyla doğru cümleyi kur:',
-          distractExtra,
-          seed + 1,
-          `Hedef cümle: ${unit.writing.scrambleSentence}`
-        ),
-        buildTranslateStep(`${circle.id}-s2`, w1, bank, 'to_target', seed + 2),
-        buildWordBankStep(
-          `${circle.id}-s3`,
-          w0.example || unit.writing.scrambleSentence,
-          `"${w0.word}" (${w0.tr}) kullanarak cümle kur:`,
-          distractExtra,
-          seed + 3,
-          `Örnek cümle: ${w0.example}`
-        ),
-        buildUnitFillBlank(`${circle.id}-s4`, seed + 4),
-        buildMatchStep(`${circle.id}-s5`, [w0, w1, w2, w3], seed + 5),
-        buildWordBankStep(
-          `${circle.id}-s6`,
-          w2.example || unit.writing.scrambleSentence,
-          `"${w2.word}" (${w2.tr}) içeren cümleyi sırala:`,
-          distractExtra,
-          seed + 6,
-          `Örnek cümle: ${w2.example}`
-        ),
+        buildAdaptiveWordBank(`${circle.id}-s1`, seed + 1, true),
+        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 2, false),
+        buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_target', seed + 3),
+        buildAdaptiveWordBank(`${circle.id}-s4`, seed + 4),
+        buildAdaptiveFillBlank(`${circle.id}-s5`, w[2], seed + 5),
+        buildMatchStep(`${circle.id}-s6`, [w[0], w[1], w[2], w[3]], bank, seed + 6),
+        buildAdaptiveWordBank(`${circle.id}-s7`, seed + 7),
+        buildListenStep(`${circle.id}-s8`, w[4], bank, seed + 8),
+        buildTranslateStep(`${circle.id}-s9`, w[5], bank, 'to_tr', seed + 9),
+        buildAdaptiveFillBlank(`${circle.id}-s10`, w[6], seed + 10),
+        buildMatchStep(`${circle.id}-s11`, [w[4], w[5], w[6], w[7]], bank, seed + 11),
+        buildAdaptiveWordBank(`${circle.id}-s12`, seed + 12),
       ];
 
     case 'reading':
+      // 12 reading comprehension + unit vocabulary reinforcement steps
       return [
-        buildDynamicReading(`${circle.id}-s1`, 0),
-        buildTranslateStep(`${circle.id}-s2`, w0, bank, 'to_tr', seed + 2),
-        buildDynamicReading(`${circle.id}-s3`, 1),
-        buildListenStep(`${circle.id}-s4`, w1, bank, seed + 4),
-        buildMatchStep(`${circle.id}-s5`, [w0, w1, w2, w3], seed + 5),
-        buildUnitFillBlank(`${circle.id}-s6`, seed + 6),
+        buildDynamicReading(`${circle.id}-s1`, seed),
+        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 2, false),
+        buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_tr', seed + 3),
+        buildDynamicReading(`${circle.id}-s4`, seed + 1),
+        buildListenStep(`${circle.id}-s5`, w[2], bank, seed + 5),
+        buildMatchStep(`${circle.id}-s6`, [w[0], w[1], w[2], w[3]], bank, seed + 6),
+        buildAdaptiveFillBlank(`${circle.id}-s7`, w[4], seed + 7),
+        buildPictureChoiceStep(`${circle.id}-s8`, w[5], bank, seed + 8, true),
+        buildAdaptiveWordBank(`${circle.id}-s9`, seed + 9),
+        buildTranslateStep(`${circle.id}-s10`, w[6], bank, 'to_target', seed + 10),
+        buildMatchStep(`${circle.id}-s11`, [w[4], w[5], w[6], w[7]], bank, seed + 11),
+        buildUnitFillBlank(`${circle.id}-s12`, seed + 12),
       ];
 
     case 'speaking':
+      // 12 dialogue, listening & active recall steps
       return [
-        buildDynamicSpeaking(`${circle.id}-s1`, 0),
-        buildListenStep(`${circle.id}-s2`, w0, bank, seed + 2),
-        buildDynamicSpeaking(`${circle.id}-s3`, 1),
-        buildTranslateStep(`${circle.id}-s4`, w2, bank, 'to_target', seed + 4),
+        buildDynamicSpeaking(`${circle.id}-s1`, seed),
+        buildListenStep(`${circle.id}-s2`, w[0], bank, seed + 2),
+        buildPictureChoiceStep(`${circle.id}-s3`, w[1], bank, seed + 3, false),
+        buildDynamicSpeaking(`${circle.id}-s4`, seed + 1),
+        buildTranslateStep(`${circle.id}-s5`, w[2], bank, 'to_target', seed + 5),
         buildWordBankStep(
-          `${circle.id}-s5`,
+          `${circle.id}-s6`,
           unit.speaking.sampleReply.split(/[.!?]/)[0] || unit.writing.scrambleSentence,
           'Doğal bir yanıt cümlesi kur:',
           distractExtra,
-          seed + 5,
+          seed + 6,
           `Örnek yanıt: ${unit.speaking.sampleReply}`
         ),
+        buildMatchStep(`${circle.id}-s7`, [w[0], w[1], w[2], w[3]], bank, seed + 7),
+        buildListenStep(`${circle.id}-s8`, w[4], bank, seed + 8),
+        buildPictureChoiceStep(`${circle.id}-s9`, w[5], bank, seed + 9, true),
+        buildAdaptiveFillBlank(`${circle.id}-s10`, w[6], seed + 10),
+        buildTranslateStep(`${circle.id}-s11`, w[7], bank, 'to_tr', seed + 11),
+        buildAdaptiveWordBank(`${circle.id}-s12`, seed + 12),
       ];
 
     case 'marathon':
+      // 13 fast-paced mixed mastery steps across the entire 100+ word pool
       return [
-        buildMatchStep(`${circle.id}-s1`, [w0, w1, w2, w3], seed + 1),
-        buildTranslateStep(`${circle.id}-s2`, w0, bank, 'to_tr', seed + 2),
-        buildListenStep(`${circle.id}-s3`, w1, bank, seed + 3),
-        buildTranslateStep(`${circle.id}-s4`, w2, bank, 'to_target', seed + 4),
-        buildUnitFillBlank(`${circle.id}-s5`, seed + 5),
-        buildMatchStep(`${circle.id}-s6`, [w2, w3, w4, w5], seed + 6),
-        buildWordBankStep(
-          `${circle.id}-s7`,
-          unit.writing.scrambleSentence,
-          'Son hız sorusu: cümleyi kur!',
-          distractExtra,
-          seed + 7,
-          `Doğru cümle: ${unit.writing.scrambleSentence}`
-        ),
+        buildMatchStep(`${circle.id}-s1`, [w[0], w[1], w[2], w[3]], bank, seed + 1),
+        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 2, false),
+        buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_tr', seed + 3),
+        buildListenStep(`${circle.id}-s4`, w[2], bank, seed + 4),
+        buildAdaptiveFillBlank(`${circle.id}-s5`, w[3], seed + 5),
+        buildTranslateStep(`${circle.id}-s6`, w[4], bank, 'to_target', seed + 6),
+        buildMatchStep(`${circle.id}-s7`, [w[4], w[5], w[6], w[7]], bank, seed + 7),
+        buildPictureChoiceStep(`${circle.id}-s8`, w[5], bank, seed + 8, true),
+        buildAdaptiveWordBank(`${circle.id}-s9`, seed + 9),
+        buildListenStep(`${circle.id}-s10`, w[8], bank, seed + 10),
+        buildUnitFillBlank(`${circle.id}-s11`, seed + 11),
+        buildMatchStep(`${circle.id}-s12`, [w[8], w[9], w[10], w[11]], bank, seed + 12),
+        buildAdaptiveWordBank(`${circle.id}-s13`, seed + 13, true),
       ];
 
     case 'trophy':
     default:
+      // 14 grand unit finale steps covering every skill type
       return [
-        buildMatchStep(`${circle.id}-s1`, [w0, w1, w2, w3], seed + 1),
-        buildTranslateStep(`${circle.id}-s2`, w0, bank, 'to_tr', seed + 2),
-        buildListenStep(`${circle.id}-s3`, w1, bank, seed + 3),
-        buildUnitFillBlank(`${circle.id}-s4`, seed + 4),
-        buildDynamicReading(`${circle.id}-s5`, 0),
-        buildDynamicSpeaking(`${circle.id}-s6`, 0),
-        buildWordBankStep(
-          `${circle.id}-s7`,
-          unit.writing.scrambleSentence,
-          'Final cümle sorusu:',
-          distractExtra,
-          seed + 7,
-          `Hedef cümle: ${unit.writing.scrambleSentence}`
-        ),
-        buildTranslateStep(`${circle.id}-s8`, w4, bank, 'to_target', seed + 8),
+        buildMatchStep(`${circle.id}-s1`, [w[0], w[1], w[2], w[3]], bank, seed + 1),
+        buildPictureChoiceStep(`${circle.id}-s2`, w[0], bank, seed + 2, false),
+        buildTranslateStep(`${circle.id}-s3`, w[1], bank, 'to_tr', seed + 3),
+        buildListenStep(`${circle.id}-s4`, w[2], bank, seed + 4),
+        buildGrammarQuizStep(`${circle.id}-s5`, 0, w[3], seed + 5),
+        buildDynamicReading(`${circle.id}-s6`, seed),
+        buildPictureChoiceStep(`${circle.id}-s7`, w[4], bank, seed + 6, true),
+        buildAdaptiveFillBlank(`${circle.id}-s8`, w[5], seed + 7),
+        buildDynamicSpeaking(`${circle.id}-s9`, seed),
+        buildMatchStep(`${circle.id}-s10`, [w[6], w[7], w[8], w[9]], bank, seed + 8),
+        buildListenStep(`${circle.id}-s11`, w[7], bank, seed + 9),
+        buildAdaptiveWordBank(`${circle.id}-s12`, seed + 10, true),
+        buildTranslateStep(`${circle.id}-s13`, w[10], bank, 'to_target', seed + 11),
+        buildAdaptiveWordBank(`${circle.id}-s14`, seed + 12),
       ];
   }
 }

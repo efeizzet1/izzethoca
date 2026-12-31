@@ -52,3 +52,58 @@ export function safePublicLabel(raw?: string | null, fallback = 'Öğrenci'): st
   }
   return trimmed.slice(0, 80);
 }
+
+const TURKISH_CHAR_MAP: Record<string, string> = {
+  ç: 'c',
+  Ç: 'c',
+  ğ: 'g',
+  Ğ: 'g',
+  ı: 'i',
+  İ: 'i',
+  ö: 'o',
+  Ö: 'o',
+  ş: 's',
+  Ş: 's',
+  ü: 'u',
+  Ü: 'u',
+};
+
+/**
+ * Derives a valid lowercase public username (matching /^[a-z0-9_.]{3,24}$/)
+ * from a Google account's display name or the email local-part before '@'.
+ * Never returns an email address or domain (e.g. never "example@gmail.com").
+ */
+export function deriveUsernameFromGoogle(
+  displayName?: string | null,
+  email?: string | null,
+  uid?: string
+): string {
+  const rawName = (displayName || '').trim();
+  const cleanName = rawName && !rawName.includes('@') ? rawName : '';
+  const emailLocal = (email || '').split('@')[0]?.trim() || '';
+  const source = cleanName || emailLocal || 'kullanici';
+
+  const ascii = source
+    .split('')
+    .map((ch) => TURKISH_CHAR_MAP[ch] ?? ch)
+    .join('')
+    .toLowerCase()
+    .replace(/[\s-]+/g, '.')
+    .replace(/[^a-z0-9_.]/g, '')
+    .replace(/[._]{2,}/g, '.')
+    .replace(/^[._]+|[._]+$/g, '');
+
+  if (ascii.length >= 3) {
+    return ascii.slice(0, 24).replace(/[._]+$/g, '') || 'kullanici';
+  }
+
+  const uidSuffix = (uid || 'usr')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 4);
+  const padded = `${ascii || 'user'}_${uidSuffix}`.replace(/^[._]+|[._]+$/g, '');
+  if (padded.length >= 3) {
+    return padded.slice(0, 24);
+  }
+  return 'kullanici';
+}

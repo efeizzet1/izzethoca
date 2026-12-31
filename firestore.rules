@@ -628,6 +628,35 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidContactMessage(data, expectedId) {
+      return data.keys().hasAll([
+          'id',
+          'fullName',
+          'message',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'fullName',
+          'message',
+          'status',
+          'senderUid',
+          'createdAt'
+        ])
+        && data.id == expectedId
+        && isValidId(data.id)
+        && data.fullName is string
+        && data.fullName.size() >= 2
+        && data.fullName.size() <= 80
+        && data.message is string
+        && data.message.size() >= 5
+        && data.message.size() <= 2000
+        && data.status in ['unread', 'read']
+        && (!('senderUid' in data) || (data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
     // =========================================================================
     // Private User Profiles & Progress Subcollections
     // =========================================================================
@@ -981,6 +1010,32 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
 
       allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // Public Contact Form Inbox (Anyone can submit; Admin-only read/manage)
+    // =========================================================================
+    match /contactMessages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(messageId)
+        && isValidContactMessage(incoming(), messageId)
+        && incoming().status == 'unread'
+        && incoming().createdAt == request.time
+        && (!('senderUid' in incoming())
+            || (isSignedIn() && incoming().senderUid == request.auth.uid));
+
+      allow update: if isValidId(messageId)
+        && isAdmin()
+        && isValidContactMessage(incoming(), messageId)
+        && incoming().id == existing().id
+        && incoming().fullName == existing().fullName
+        && incoming().message == existing().message
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidId(messageId) && isAdmin();
     }
 
     // =========================================================================

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronRight,
   Flame,
   Headphones,
@@ -136,6 +137,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
 
   const [selectedLevelId, setSelectedLevelId] = useState<CefrLevelId | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [expandedThemeId, setExpandedThemeId] = useState<string | null>(null);
   const [activeCircleId, setActiveCircleId] = useState<string | null>(null);
   const [showVocabDrawer, setShowVocabDrawer] = useState(false);
   const [lockedShakeId, setLockedShakeId] = useState<string | null>(null);
@@ -149,6 +151,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
   useEffect(() => {
     setSelectedLevelId(null);
     setSelectedGroupId(null);
+    setExpandedThemeId(null);
     setActiveCircleId(null);
     setShowVocabDrawer(false);
     setToastMsg(null);
@@ -304,7 +307,8 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
   const handleSelectCircle = (group: CefrGroup, circle: CefrCircleNode, idx: number) => {
     if (!isCircleUnlocked(group, idx)) {
       setLockedShakeId(circle.id);
-      showTempToast(ui.lockedToast(idx));
+      const prevPartLocal = idx > 0 ? ((idx - 1) % 10) + 1 : 1;
+      showTempToast(ui.lockedToast(prevPartLocal));
       setTimeout(() => setLockedShakeId(null), 420);
       return;
     }
@@ -524,6 +528,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                       type="button"
                       onClick={() => {
                         setSelectedGroupId(group.id);
+                        setExpandedThemeId(null);
                         setShowVocabDrawer(false);
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
@@ -554,30 +559,27 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                           {group.subtitleTr}
                         </p>
 
-                        {/* Mini dots representing circles in this group */}
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {group.allCircles.map((circle, cIdx) => {
-                            const cDone = Boolean(getCircleProgress(circle.id)?.completed);
-                            const cUnlocked = isCircleUnlocked(group, cIdx);
+                        {/* Compact 10-theme progress indicators */}
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {group.themes.map((theme) => {
+                            const tDone = theme.circles.filter((c) => getCircleProgress(c.id)?.completed).length;
+                            const tTotal = theme.circles.length;
+                            const tFull = tDone === tTotal && tTotal > 0;
+                            const tFirstIdx = group.allCircles.findIndex((c) => c.id === theme.circles[0]?.id);
+                            const tUnlocked = tFirstIdx >= 0 && isCircleUnlocked(group, tFirstIdx);
                             return (
                               <span
-                                key={circle.id}
-                                title={circle.labelTr}
-                                className={`w-5 h-5 rounded-full flex items-center justify-center border text-[9px] font-bold ${
-                                  cDone
+                                key={theme.id}
+                                title={`${theme.titleTr}: ${tDone}/${tTotal} PART`}
+                                className={`px-1.5 py-1 rounded-lg border text-[10px] font-extrabold text-center tabular-nums ${
+                                  tFull
                                     ? 'bg-emerald-500 border-emerald-600 text-white'
-                                    : cUnlocked
-                                    ? `${style.circleActive} ring-2 ${style.circleRing}`
-                                    : 'bg-slate-100 border-slate-200 text-slate-400'
+                                    : tUnlocked
+                                    ? `${style.softBg} ${style.border} ${style.text}`
+                                    : 'bg-slate-50 border-slate-200 text-slate-400'
                                 }`}
                               >
-                                {cDone ? (
-                                  <Check className="w-3 h-3 stroke-[3]" />
-                                ) : circle.kind === 'trophy' ? (
-                                  <Trophy className="w-2.5 h-2.5" />
-                                ) : (
-                                  cIdx + 1
-                                )}
+                                T{theme.index} · {tDone}/{tTotal}
                               </span>
                             );
                           })}
@@ -738,28 +740,84 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                   ) : (
                     /* Winding Circular Duolingo Path */
                     <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-                      <div className="xl:col-span-8 space-y-6">
-                        {activeGroup.themes.map((theme) => (
+                      <div className="xl:col-span-8 space-y-4">
+                        {/* Quick Theme Jump Strip (T1–T10) */}
+                        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+                          {activeGroup.themes.map((t) => {
+                            const tDone = t.circles.filter((c) => getCircleProgress(c.id)?.completed).length;
+                            const tFirstIdx = globalIndexById.get(t.circles[0]?.id ?? '') ?? 0;
+                            const tUnlocked = isCircleUnlocked(activeGroup, tFirstIdx);
+                            const tFull = tDone === t.circles.length && t.circles.length > 0;
+                            const nextUnfinished = activeGroup.allCircles.find((c) => !getCircleProgress(c.id)?.completed);
+                            const fallbackOpenId = nextUnfinished
+                              ? activeGroup.themes[nextUnfinished.themeIndex]?.id
+                              : activeGroup.themes[0]?.id;
+                            const isOpen = (expandedThemeId ?? fallbackOpenId) === t.id;
+                            return (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => {
+                                  setExpandedThemeId(t.id);
+                                  document.getElementById(t.id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                }}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer border ${
+                                  isOpen
+                                    ? `${gStyle.banner} border-transparent`
+                                    : tFull
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                                    : tUnlocked
+                                    ? 'bg-slate-50 border-slate-200 text-slate-800 hover:border-slate-300'
+                                    : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-600'
+                                }`}
+                              >
+                                <span>T{t.index}</span>
+                                <span className="tabular-nums opacity-85">{tDone}/{t.circles.length}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {activeGroup.themes.map((theme) => {
+                          const tDone = theme.circles.filter((c) => getCircleProgress(c.id)?.completed).length;
+                          const tTotal = theme.circles.length;
+                          const tFull = tDone === tTotal && tTotal > 0;
+                          const nextUnfinished = activeGroup.allCircles.find((c) => !getCircleProgress(c.id)?.completed);
+                          const fallbackOpenId = nextUnfinished
+                            ? activeGroup.themes[nextUnfinished.themeIndex]?.id
+                            : activeGroup.themes[0]?.id;
+                          const isOpen = (expandedThemeId ?? fallbackOpenId) === theme.id;
+
+                          return (
                           <section
+                            id={theme.id}
                             key={theme.id}
                             className="bg-white border border-slate-200/80 rounded-3xl shadow-xs overflow-hidden"
                           >
-                            {/* Theme Divider Header */}
-                            <div className={`px-6 py-4 ${gStyle.softBg} border-b ${gStyle.border} flex items-center justify-between gap-3`}>
-                              <div>
+                            {/* Theme Accordion Header */}
+                            <button
+                              type="button"
+                              onClick={() => setExpandedThemeId(isOpen ? '' : theme.id)}
+                              className={`w-full text-left px-6 py-4 ${gStyle.softBg} ${isOpen ? `border-b ${gStyle.border}` : ''} flex items-center justify-between gap-3 cursor-pointer transition hover:brightness-[0.98]`}
+                            >
+                              <div className="min-w-0">
                                 <p className={`text-[11px] font-extrabold uppercase tracking-wider ${gStyle.text}`}>
                                   {theme.titleTr}
                                 </p>
-                                <p className="text-xs text-slate-600 mt-0.5">
+                                <p className="text-xs text-slate-600 mt-0.5 truncate">
                                   {theme.subtitleTr}
                                 </p>
                               </div>
-                              <span className={`px-3 py-1 rounded-xl text-xs font-extrabold tabular-nums shrink-0 ${gStyle.badge}`}>
-                                {theme.circles.filter((c) => getCircleProgress(c.id)?.completed).length}/{theme.circles.length}
-                              </span>
-                            </div>
+                              <div className="flex items-center gap-2.5 shrink-0">
+                                <span className={`px-3 py-1 rounded-xl text-xs font-extrabold tabular-nums ${tFull ? 'bg-emerald-100 text-emerald-800' : gStyle.badge}`}>
+                                  {tDone}/{tTotal} PART
+                                </span>
+                                <ChevronDown className={`w-5 h-5 text-slate-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                              </div>
+                            </button>
 
                             {/* Round Circular Nodes Path */}
+                            {isOpen && (
                             <div className="py-10 px-4 flex flex-col items-center gap-6">
                               {theme.circles.map((circle, localIdx) => {
                                 const globalIdx = globalIndexById.get(circle.id) ?? 0;
@@ -895,8 +953,10 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                                 );
                               })}
                             </div>
+                            )}
                           </section>
-                        ))}
+                          );
+                        })}
 
                         {/* Prev / Next UNIT Navigation */}
                         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -905,6 +965,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                               type="button"
                               onClick={() => {
                                 setSelectedGroupId(prevGroup.id);
+                                setExpandedThemeId(null);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
                               className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white border border-slate-200 hover:border-[#065666] text-sm font-bold text-slate-800 cursor-pointer"
@@ -920,6 +981,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
                               type="button"
                               onClick={() => {
                                 setSelectedGroupId(nextGroup.id);
+                                setExpandedThemeId(null);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
                               className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-[#065666] hover:bg-[#04414D] text-white text-sm font-bold cursor-pointer"
@@ -977,6 +1039,7 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
       {/* ================= FULLSCREEN DUOLINGO LESSON RUNNER ================= */}
       {activeCircle && activeGroup && (
         <DuolingoLessonModal
+          key={activeCircle.id}
           circle={activeCircle}
           hasNextCircle={Boolean(nextCircleInGroup)}
           onClose={() => {
@@ -986,6 +1049,8 @@ export const LanguageCoursePage: React.FC<LanguageCoursePageProps> = ({
           onComplete={(result) => handleCompleteCircle(activeCircle, result)}
           onNextCircle={() => {
             if (nextCircleInGroup) {
+              const targetTheme = activeGroup?.themes[nextCircleInGroup.themeIndex];
+              if (targetTheme) setExpandedThemeId(targetTheme.id);
               setActiveCircleId(nextCircleInGroup.id);
             } else {
               setActiveCircleId(null);

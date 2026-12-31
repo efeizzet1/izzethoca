@@ -275,6 +275,68 @@ const EN_POOLS: Record<string, RawWordTuple[]> = {
     ['hobby', 'hobi', 'n', '/ˈhɒbi/', 'Sketching landscapes is my relaxing hobby.', 'Manzara çizmek rahatlatıcı hobimdir.', 'Sports & Culture'],
     ['photography', 'fotoğrafçılık', 'n', '/fəˈtɒɡrəfi/', 'Nature photography teaches careful observation.', 'Doğa fotoğrafçılığı dikkatli gözlemi öğretir.', 'Sports & Culture'],
   ],
+  basicsVisual: [
+    ['red', 'kırmızı', 'adj', '/red/', 'The red apple looks fresh.', 'Kırmızı elma taze görünüyor.', 'Colors & Shapes'],
+    ['blue', 'mavi', 'adj', '/bluː/', 'The sky is bright blue today.', 'Gökyüzü bugün parlak mavi.', 'Colors & Shapes'],
+    ['green', 'yeşil', 'adj', '/ɡriːn/', 'Green leaves grow on the tree.', 'Ağaçta yeşil yapraklar büyür.', 'Colors & Shapes'],
+    ['yellow', 'sarı', 'adj', '/ˈjeləʊ/', 'She wears a warm yellow scarf.', 'Sıcak tutan sarı bir atkı takıyor.', 'Colors & Shapes'],
+    ['orange', 'turuncu', 'adj', '/ˈɒrɪndʒ/', 'My favorite notebook is orange.', 'En sevdiğim defter turuncu.', 'Colors & Shapes'],
+    ['purple', 'mor', 'adj', '/ˈpɜːpəl/', 'We picked purple grapes from the bowl.', 'Kaseden mor üzüm seçtik.', 'Colors & Shapes'],
+    ['pink', 'pembe', 'adj', '/pɪŋk/', 'A pink flower opened in the garden.', 'Bahçede pembe bir çiçek açtı.', 'Colors & Shapes'],
+    ['black', 'siyah', 'adj', '/blæk/', 'The black cat sleeps near the window.', 'Siyah kedi pencerenin yanında uyuyor.', 'Colors & Shapes'],
+    ['white', 'beyaz', 'adj', '/waɪt/', 'Soft white snow covers the roof.', 'Yumuşak beyaz kar çatıyı kaplıyor.', 'Colors & Shapes'],
+    ['brown', 'kahverengi', 'adj', '/braʊn/', 'A brown bear lives in the forest.', 'Ormanda kahverengi bir ayı yaşar.', 'Colors & Shapes'],
+    ['one', 'bir', 'num', '/wʌn/', 'I have one big apple.', 'Bir büyük elmam var.', 'Numbers'],
+    ['two', 'iki', 'num', '/tuː/', 'Two birds sit on the branch.', 'Dalda iki kuş oturuyor.', 'Numbers'],
+    ['three', 'üç', 'num', '/θriː/', 'There are three books on the desk.', 'Sırada üç kitap var.', 'Numbers'],
+    ['four', 'dört', 'num', '/fɔːr/', 'A table has four strong legs.', 'Bir masanın dört sağlam ayağı vardır.', 'Numbers'],
+    ['five', 'beş', 'num', '/faɪv/', 'We learn five new words today.', 'Bugün beş yeni kelime öğreniyoruz.', 'Numbers'],
+    ['six', 'altı', 'num', '/sɪks/', 'Six bees fly around the flowers.', 'Altı arı çiçeklerin etrafında uçar.', 'Numbers'],
+    ['seven', 'yedi', 'num', '/ˈsevən/', 'A week has seven happy days.', 'Bir haftada yedi mutlu gün vardır.', 'Numbers'],
+    ['eight', 'sekiz', 'num', '/eɪt/', 'School starts at eight every morning.', 'Okul her sabah sekizde başlar.', 'Numbers'],
+    ['nine', 'dokuz', 'num', '/naɪn/', 'He drew nine shiny stars.', 'Dokuz parlak yıldız çizdi.', 'Numbers'],
+    ['ten', 'on', 'num', '/ten/', 'Count from one to ten slowly.', 'Birden ona kadar yavaşça say.', 'Numbers'],
+    ['cat', 'kedi', 'n', '/kæt/', 'The small cat drinks warm milk.', 'Küçük kedi ılık süt içer.', 'Animals & Nature'],
+    ['dog', 'köpek', 'n', '/dɒɡ/', 'Our friendly dog runs in the park.', 'Arkadaş canlısı köpeğimiz parkta koşar.', 'Animals & Nature'],
+    ['bird', 'kuş', 'n', '/bɜːd/', 'A blue bird sings every morning.', 'Mavi bir kuş her sabah şarkı söyler.', 'Animals & Nature'],
+    ['fish', 'balık', 'n', '/fɪʃ/', 'The bright fish swims in clear water.', 'Parlak balık berrak suda yüzer.', 'Animals & Nature'],
+    ['rabbit', 'tavşan', 'n', '/ˈræbɪt/', 'The white rabbit hops quickly away.', 'Beyaz tavşan hızla zıplayıp uzaklaşır.', 'Animals & Nature'],
+    ['bear', 'ayı', 'n', '/beər/', 'The big bear loves sweet berries.', 'Büyük ayı tatlı böğürtlenleri sever.', 'Animals & Nature'],
+    ['lion', 'aslan', 'n', '/ˈlaɪən/', 'The brave lion rests in the sun.', 'Cesur aslan güneşte dinlenir.', 'Animals & Nature'],
+    ['elephant', 'fil', 'n', '/ˈelɪfənt/', 'The gray elephant has large ears.', 'Gri filin büyük kulakları vardır.', 'Animals & Nature'],
+    ['frog', 'kurbağa', 'n', '/frɒɡ/', 'A green frog jumps into the pond.', 'Yeşil bir kurbağa gölete atlar.', 'Animals & Nature'],
+    ['bee', 'arı', 'n', '/biː/', 'The busy bee makes golden honey.', 'Çalışkan arı altın gibi bal yapar.', 'Animals & Nature'],
+    ['butterfly', 'kelebek', 'n', '/ˈbʌtəflaɪ/', 'A purple butterfly lands on the leaf.', 'Mor bir kelebek yaprağa konar.', 'Animals & Nature'],
+    ['apple', 'elma', 'n', '/ˈæpəl/', 'She eats a crisp red apple.', 'Çıtır kırmızı bir elma yiyor.', 'Food & Fruits'],
+    ['banana', 'muz', 'n', '/bəˈnɑːnə/', 'I pack a yellow banana for lunch.', 'Öğle yemeği için sarı bir muz alırım.', 'Food & Fruits'],
+    ['strawberry', 'çilek', 'n', '/ˈstrɔːbəri/', 'Sweet strawberry jam tastes great.', 'Tatlı çilek reçeli harika olur.', 'Food & Fruits'],
+    ['watermelon', 'karpuz', 'n', '/ˈwɔːtəmelən/', 'Cold watermelon cools us in summer.', 'Soğuk karpuz yazın bizi serinletir.', 'Food & Fruits'],
+    ['lemon', 'limon', 'n', '/ˈlemən/', 'Squeeze fresh lemon into warm tea.', 'Sıcak çaya taze limon sık.', 'Food & Fruits'],
+    ['grape', 'üzüm', 'n', '/ɡreɪp/', 'We share sweet green grapes together.', 'Tatlı yeşil üzümleri birlikte paylaşırız.', 'Food & Fruits'],
+    ['milk', 'süt', 'n', '/mɪlk/', 'Cold milk pairs well with cookies.', 'Soğuk süt kurabiyeyle çok iyi gider.', 'Food & Fruits'],
+    ['bread', 'ekmek', 'n', '/bred/', 'Warm bread smells wonderful every morning.', 'Sıcak ekmek her sabah harika kokar.', 'Food & Fruits'],
+    ['egg', 'yumurta', 'n', '/eɡ/', 'He boils one egg for breakfast.', 'Kahvaltı için bir yumurta haşlıyor.', 'Food & Fruits'],
+    ['cake', 'pasta', 'n', '/keɪk/', 'We celebrate with a chocolate cake.', 'Çikolatalı bir pastayla kutluyoruz.', 'Food & Fruits'],
+    ['sun', 'güneş', 'n', '/sʌn/', 'The golden sun warms the garden.', 'Altın güneş bahçeyi ısıtır.', 'Weather & Nature'],
+    ['moon', 'ay', 'n', '/muːn/', 'The bright moon shines at night.', 'Parlak ay gece ışıldar.', 'Weather & Nature'],
+    ['star', 'yıldız', 'n', '/stɑːr/', 'Every tiny star glows above us.', 'Her minik yıldız üstümüzde parlar.', 'Weather & Nature'],
+    ['cloud', 'bulut', 'n', '/klaʊd/', 'A white cloud floats across the sky.', 'Beyaz bir bulut gökyüzünde süzülür.', 'Weather & Nature'],
+    ['rain', 'yağmur', 'n', '/reɪn/', 'Gentle rain helps young flowers grow.', 'Hafif yağmur genç çiçeklerin büyümesine yardım eder.', 'Weather & Nature'],
+    ['snow', 'kar', 'n', '/snəʊ/', 'Children build snowmen in fresh snow.', 'Çocuklar taze karda kardan adam yapar.', 'Weather & Nature'],
+    ['rainbow', 'gökkuşağı', 'n', '/ˈreɪnbəʊ/', 'A bright rainbow appeared after rain.', 'Yağmurdan sonra parlak bir gökkuşağı çıktı.', 'Weather & Nature'],
+    ['flower', 'çiçek', 'n', '/ˈflaʊər/', 'This yellow flower smells so sweet.', 'Bu sarı çiçek çok güzel kokuyor.', 'Weather & Nature'],
+    ['tree', 'ağaç', 'n', '/triː/', 'Birds nest inside the tall tree.', 'Kuşlar uzun ağacın içine yuva yapar.', 'Weather & Nature'],
+    ['car', 'araba', 'n', '/kɑːr/', 'The blue car stops at the light.', 'Mavi araba ışıkta durur.', 'Everyday Objects'],
+    ['bus', 'otobüs', 'n', '/bʌs/', 'Our yellow bus arrives on time.', 'Sarı otobüsümüz vaktinde gelir.', 'Everyday Objects'],
+    ['train', 'tren', 'n', '/treɪn/', 'The fast train crosses the bridge.', 'Hızlı tren köprüden geçer.', 'Everyday Objects'],
+    ['bicycle', 'bisiklet', 'n', '/ˈbaɪsɪkəl/', 'I ride my green bicycle every Sunday.', 'Her pazar yeşil bisikletimi sürerim.', 'Everyday Objects'],
+    ['airplane', 'uçak', 'n', '/ˈeəpleɪn/', 'The airplane flies above white clouds.', 'Uçak beyaz bulutların üstünde uçar.', 'Everyday Objects'],
+    ['ship', 'gemi', 'n', '/ʃɪp/', 'A big ship sails across the sea.', 'Büyük bir gemi denizde yol alır.', 'Everyday Objects'],
+    ['house', 'ev', 'n', '/haʊs/', 'Our little house has a sunny garden.', 'Küçük evimizin güneşli bir bahçesi var.', 'Everyday Objects'],
+    ['clock', 'saat', 'n', '/klɒk/', 'The round clock hangs on the wall.', 'Yuvarlak saat duvarda asılı.', 'Everyday Objects'],
+    ['key', 'anahtar', 'n', '/kiː/', 'Keep your house key in your pocket.', 'Ev anahtarını cebinde sakla.', 'Everyday Objects'],
+    ['gift', 'hediye', 'n', '/ɡɪft/', 'She wrapped a colorful birthday gift.', 'Renkli bir doğum günü hediyesi paketledi.', 'Everyday Objects'],
+  ],
 };
 
 const DE_POOLS: Record<string, RawWordTuple[]> = {
@@ -374,23 +436,89 @@ const DE_POOLS: Record<string, RawWordTuple[]> = {
     ['wichtig', 'önemli', 'adj', '/ˈvɪçtɪç/', 'Aussprache ist im Alltag sehr wichtig.', 'Telaffuz günlük yaşamda çok önemlidir.', 'Beruf & Zukunft'],
     ['einfach', 'basit, kolay', 'adj', '/ˈaɪnfax/', 'Kleine Schritte machen Lernen einfach.', 'Küçük adımlar öğrenmeyi kolaylaştırır.', 'Beruf & Zukunft'],
   ],
+  basicsVisual: [
+    ['rot', 'kırmızı', 'adj', '/ʁoːt/', 'Der Apfel ist schön rot.', 'Elma güzel bir kırmızı.', 'Farben & Zahlen'],
+    ['blau', 'mavi', 'adj', '/blaʊ/', 'Der Himmel ist heute blau.', 'Gökyüzü bugün mavi.', 'Farben & Zahlen'],
+    ['grün', 'yeşil', 'adj', '/ɡʁyːn/', 'Das Blatt am Baum ist grün.', 'Ağaçtaki yaprak yeşil.', 'Farben & Zahlen'],
+    ['gelb', 'sarı', 'adj', '/ɡɛlp/', 'Die Banane ist hell gelb.', 'Muz parlak sarı.', 'Farben & Zahlen'],
+    ['orange', 'turuncu', 'adj', '/oˈʁɑ̃ːʒə/', 'Mein Rucksack ist orange.', 'Sırt çantam turuncu.', 'Farben & Zahlen'],
+    ['lila', 'mor', 'adj', '/ˈliːla/', 'Sie mag die Farbe lila.', 'Mor rengi seviyor.', 'Farben & Zahlen'],
+    ['rosa', 'pembe', 'adj', '/ˈʁoːza/', 'Die Blume ist zart rosa.', 'Çiçek açık pembe.', 'Farben & Zahlen'],
+    ['schwarz', 'siyah', 'adj', '/ʃvaʁts/', 'Die kleine Katze ist schwarz.', 'Küçük kedi siyah.', 'Farben & Zahlen'],
+    ['weiß', 'beyaz', 'adj', '/vaɪs/', 'Der Schnee ist ganz weiß.', 'Kar tamamen beyaz.', 'Farben & Zahlen'],
+    ['braun', 'kahverengi', 'adj', '/bʁaʊn/', 'Der Bär hat braunes Fell.', 'Ayının kahverengi kürkü var.', 'Farben & Zahlen'],
+    ['eins', 'bir', 'num', '/aɪns/', 'Ich habe eins, zwei, drei Stifte.', 'Bir, iki, üç kalemim var.', 'Farben & Zahlen'],
+    ['zwei', 'iki', 'num', '/tsvaɪ/', 'Zwei Vögel singen im Park.', 'Parkta iki kuş şarkı söylüyor.', 'Farben & Zahlen'],
+    ['drei', 'üç', 'num', '/dʁaɪ/', 'Auf dem Tisch liegen drei Bücher.', 'Masada üç kitap duruyor.', 'Farben & Zahlen'],
+    ['vier', 'dört', 'num', '/fiːɐ̯/', 'Ein Stuhl hat vier Beine.', 'Bir sandalyenin dört ayağı vardır.', 'Farben & Zahlen'],
+    ['fünf', 'beş', 'num', '/fʏnf/', 'Wir üben heute fünf Wörter.', 'Bugün beş kelime çalışıyoruz.', 'Farben & Zahlen'],
+    ['sechs', 'altı', 'num', '/zɛks/', 'Sechs Kinder spielen im Hof.', 'Avluda altı çocuk oynuyor.', 'Farben & Zahlen'],
+    ['sieben', 'yedi', 'num', '/ˈziːbn̩/', 'Eine Woche hat sieben Tage.', 'Bir haftada yedi gün vardır.', 'Farben & Zahlen'],
+    ['acht', 'sekiz', 'num', '/axt/', 'Der Unterricht beginnt um acht.', 'Ders saat sekizde başlar.', 'Farben & Zahlen'],
+    ['neun', 'dokuz', 'num', '/nɔɪn/', 'Sie malt neun gelbe Sterne.', 'Dokuz sarı yıldız çiziyor.', 'Farben & Zahlen'],
+    ['zehn', 'on', 'num', '/tseːn/', 'Wir zählen zusammen bis zehn.', 'Birlikte ona kadar sayıyoruz.', 'Farben & Zahlen'],
+    ['die Katze', 'kedi', 'n', '/ˈkatsə/', 'Die Katze trinkt gern Milch.', 'Kedi süt içmeyi sever.', 'Tiere & Natur'],
+    ['der Hund', 'köpek', 'n', '/hʊnt/', 'Der Hund läuft fröhlich im Park.', 'Köpek parkta neşeyle koşuyor.', 'Tiere & Natur'],
+    ['der Vogel', 'kuş', 'n', '/ˈfoːɡl̩/', 'Ein kleiner Vogel singt laut.', 'Küçük bir kuş yüksek sesle ötüyor.', 'Tiere & Natur'],
+    ['der Fisch', 'balık', 'n', '/fɪʃ/', 'Der Fisch schwimmt im klaren Wasser.', 'Balık berrak suda yüzüyor.', 'Tiere & Natur'],
+    ['der Hase', 'tavşan', 'n', '/ˈhaːzə/', 'Der weiße Hase springt schnell.', 'Beyaz tavşan hızlıca zıplıyor.', 'Tiere & Natur'],
+    ['der Bär', 'ayı', 'n', '/bɛːɐ̯/', 'Der große Bär lebt im Wald.', 'Büyük ayı ormanda yaşıyor.', 'Tiere & Natur'],
+    ['der Löwe', 'aslan', 'n', '/ˈløːvə/', 'Der Löwe schläft in der Sonne.', 'Aslan güneşte uyuyor.', 'Tiere & Natur'],
+    ['der Elefant', 'fil', 'n', '/eleˈfant/', 'Der Elefant hat große Ohren.', 'Filin büyük kulakları var.', 'Tiere & Natur'],
+    ['der Frosch', 'kurbağa', 'n', '/fʁɔʃ/', 'Der grüne Frosch sitzt am Teich.', 'Yeşil kurbağa gölet kenarında oturuyor.', 'Tiere & Natur'],
+    ['die Biene', 'arı', 'n', '/ˈbiːnə/', 'Die Biene fliegt zur Blume.', 'Arı çiçeğe uçuyor.', 'Tiere & Natur'],
+    ['der Schmetterling', 'kelebek', 'n', '/ˈʃmɛtɐlɪŋ/', 'Ein bunter Schmetterling fliegt vorbei.', 'Renkli bir kelebek uçup geçiyor.', 'Tiere & Natur'],
+    ['der Apfel', 'elma', 'n', '/ˈapfl̩/', 'Ich esse einen frischen Apfel.', 'Taze bir elma yiyorum.', 'Obst & Essen'],
+    ['die Banane', 'muz', 'n', '/baˈnaːnə/', 'Die Banane schmeckt süß und weich.', 'Muz tatlı ve yumuşak.', 'Obst & Essen'],
+    ['die Erdbeere', 'çilek', 'n', '/ˈeːɐ̯tˌbeːʁə/', 'Rote Erdbeeren schmecken im Sommer toll.', 'Kırmızı çilekler yazın harika olur.', 'Obst & Essen'],
+    ['die Wassermelone', 'karpuz', 'n', '/ˈvasɐmeˌloːnə/', 'Kalte Wassermelone erfrischt uns alle.', 'Soğuk karpuz hepimizi serinletir.', 'Obst & Essen'],
+    ['die Zitrone', 'limon', 'n', '/tsiˈtʁoːnə/', 'Die Zitrone ist frisch und sauer.', 'Limon taze ve ekşidir.', 'Obst & Essen'],
+    ['die Traube', 'üzüm', 'n', '/ˈtʁaʊbə/', 'Grüne Trauben sind sehr gesund.', 'Yeşil üzüm çok sağlıklıdır.', 'Obst & Essen'],
+    ['die Milch', 'süt', 'n', '/mɪlç/', 'Morgens trinke ich warme Milch.', 'Sabahları ılık süt içerim.', 'Obst & Essen'],
+    ['das Ei', 'yumurta', 'n', '/aɪ/', 'Er kocht ein Ei zum Frühstück.', 'Kahvaltıya bir yumurta haşlıyor.', 'Obst & Essen'],
+    ['der Kuchen', 'pasta', 'n', '/ˈkuːxn̩/', 'Wir essen heute leckeren Kuchen.', 'Bugün lezzetli pasta yiyoruz.', 'Obst & Essen'],
+    ['die Sonne', 'güneş', 'n', '/ˈzɔnə/', 'Heute scheint die warme Sonne.', 'Bugün sıcak güneş parlıyor.', 'Wetter & Alltag'],
+    ['der Mond', 'ay', 'n', '/moːnt/', 'Der Mond leuchtet hell am Himmel.', 'Ay gökyüzünde parlak ışıldıyor.', 'Wetter & Alltag'],
+    ['der Stern', 'yıldız', 'n', '/ʃtɛʁn/', 'Ein heller Stern glänzt oben.', 'Yukarıda parlak bir yıldız parlıyor.', 'Wetter & Alltag'],
+    ['die Wolke', 'bulut', 'n', '/ˈvɔlkə/', 'Eine kleine Wolke zieht vorbei.', 'Küçük bir bulut geçip gidiyor.', 'Wetter & Alltag'],
+    ['der Regen', 'yağmur', 'n', '/ˈʁeːɡn̩/', 'Nach dem Regen riecht alles frisch.', 'Yağmurdan sonra her yer taze kokar.', 'Wetter & Alltag'],
+    ['der Schnee', 'kar', 'n', '/ʃneː/', 'Im Winter fällt weißer Schnee.', 'Kışın beyaz kar yağar.', 'Wetter & Alltag'],
+    ['der Regenbogen', 'gökkuşağı', 'n', '/ˈʁeːɡn̩ˌboːɡn̩/', 'Der Regenbogen zeigt viele Farben.', 'Gökkuşağı birçok renk gösterir.', 'Wetter & Alltag'],
+    ['die Blume', 'çiçek', 'n', '/ˈbluːmə/', 'Diese Blume duftet sehr fein.', 'Bu çiçek çok hoş kokuyor.', 'Wetter & Alltag'],
+    ['der Baum', 'ağaç', 'n', '/baʊm/', 'Der hohe Baum spendet Schatten.', 'Uzun ağaç gölge verir.', 'Wetter & Alltag'],
+    ['das Auto', 'araba', 'n', '/ˈaʊto/', 'Das rote Auto hält rechts an.', 'Kırmızı araba sağda duruyor.', 'Wetter & Alltag'],
+    ['der Bus', 'otobüs', 'n', '/bʊs/', 'Der Bus kommt gleich an.', 'Otobüs birazdan geliyor.', 'Wetter & Alltag'],
+    ['der Zug', 'tren', 'n', '/tsuːk/', 'Der schnelle Zug fährt pünktlich ab.', 'Hızlı tren tam vaktinde kalkıyor.', 'Wetter & Alltag'],
+    ['das Fahrrad', 'bisiklet', 'n', '/ˈfaːɐ̯ˌʁaːt/', 'Ich fahre jeden Tag Fahrrad.', 'Her gün bisiklet sürüyorum.', 'Wetter & Alltag'],
+    ['das Flugzeug', 'uçak', 'n', '/ˈfluːkˌtsɔɪk/', 'Das Flugzeug fliegt über die Wolken.', 'Uçak bulutların üstünde uçuyor.', 'Wetter & Alltag'],
+    ['das Schiff', 'gemi', 'n', '/ʃɪf/', 'Ein weißes Schiff fährt über das Meer.', 'Beyaz bir gemi denizde ilerliyor.', 'Wetter & Alltag'],
+    ['das Haus', 'ev', 'n', '/haʊs/', 'Unser Haus hat einen kleinen Garten.', 'Evimizin küçük bir bahçesi var.', 'Wetter & Alltag'],
+    ['die Uhr', 'saat', 'n', '/uːɐ̯/', 'Die Uhr zeigt halb neun.', 'Saat sekiz buçuğu gösteriyor.', 'Wetter & Alltag'],
+    ['der Schlüssel', 'anahtar', 'n', '/ˈʃlʏsl̩/', 'Mein Schlüssel liegt auf dem Tisch.', 'Anahtarım masanın üzerinde.', 'Wetter & Alltag'],
+    ['das Geschenk', 'hediye', 'n', '/ɡəˈʃɛŋk/', 'Sie packt ein schönes Geschenk ein.', 'Güzel bir hediye paketliyor.', 'Wetter & Alltag'],
+  ],
 };
 
 function selectPriorityPools(topic: string, lang: TrackLang): RawWordTuple[] {
   const lower = topic.toLowerCase();
+  const isVisualBeginner = /color|colour|farbe|number|zahl|count|animal|tier|pet|farm|wild|fruit|obst|greeting|hallo|hello|toy|body|face|weather|wetter|season|nature|natur|food|essen|drink|transport|vehicle|a1|grade 2|grade 3|grade 4|sınıf 2|sınıf 3|sınıf 4/.test(lower);
+
   if (lang === 'de') {
     const ordered: RawWordTuple[] = [];
-    if (/stadt|natur|reise|umwelt|welt|planet|city|nature|environment|tourism|adventure|universe/.test(lower)) {
-      ordered.push(...DE_POOLS.cityNature, ...DE_POOLS.dailyLife, ...DE_POOLS.school);
+    if (isVisualBeginner) {
+      ordered.push(...DE_POOLS.basicsVisual, ...DE_POOLS.school, ...DE_POOLS.dailyLife, ...DE_POOLS.cityNature);
+    } else if (/stadt|natur|reise|umwelt|welt|planet|city|nature|environment|tourism|adventure|universe/.test(lower)) {
+      ordered.push(...DE_POOLS.cityNature, ...DE_POOLS.basicsVisual, ...DE_POOLS.dailyLife, ...DE_POOLS.school);
     } else if (/famil|home|haus|wohn|food|essen|koch|kitchen|routine|chore|friend|personal|kleid|cloth/.test(lower)) {
-      ordered.push(...DE_POOLS.dailyLife, ...DE_POOLS.school, ...DE_POOLS.cityNature);
+      ordered.push(...DE_POOLS.dailyLife, ...DE_POOLS.basicsVisual, ...DE_POOLS.school, ...DE_POOLS.cityNature);
     } else {
-      ordered.push(...DE_POOLS.school, ...DE_POOLS.dailyLife, ...DE_POOLS.cityNature);
+      ordered.push(...DE_POOLS.school, ...DE_POOLS.basicsVisual, ...DE_POOLS.dailyLife, ...DE_POOLS.cityNature);
     }
     return ordered;
   }
 
   const buckets: { key: keyof typeof EN_POOLS; match: boolean }[] = [
+    { key: 'basicsVisual', match: isVisualBeginner },
     { key: 'school', match: /school|class|subject|rule|exam|study|education|learning/.test(lower) },
     { key: 'people', match: /person|appear|cloth|friend|manners|favor|psycho|character|cartoon|nationality/.test(lower) },
     { key: 'familyHome', match: /family|home|house|day|routine|chore|pet|neighbour|neighbor/.test(lower) },

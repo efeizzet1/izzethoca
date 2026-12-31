@@ -30,6 +30,7 @@ import {
   OperationType,
 } from '../lib/firebase';
 import {
+  deriveUsernameFromGoogle,
   normalizeUsername,
   safePublicLabel,
   validateUsernameFormat,
@@ -266,15 +267,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [profile?.role, isAdmin]
   );
 
-  const needsOnboarding = useMemo(
-    () => Boolean(user && profile && (!profile.role || !profile.username)),
-    [user, profile]
-  );
-
-  const needsEmailVerification = useMemo(() => {
-    if (!user || user.emailVerified) return false;
-    return user.providerData.some((p) => p.providerId === 'password');
-  }, [user]);
+  // Google accounts already provide verified email and auto-derived username/name,
+  // so no onboarding or email verification modal blocks access.
+  const needsOnboarding = false;
+  const needsEmailVerification = false;
 
   const syncLeaderboard = useCallback(async (uid: string, p: UserProfile) => {
     const safeXp = clampInt(p.xp);
@@ -416,6 +412,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   };
 
+  const resolveUniqueGoogleUsername = useCallback(
+    async (firebaseUser: User): Promise<string> => {
+      const base = deriveUsernameFromGoogle(
+        firebaseUser.displayName,
+        firebaseUser.email,
+        firebaseUser.uid
+      );
+      const tryClaimable = async (candidate: string): Promise<boolean> => {
+        const check = validateUsernameFormat(candidate);
+        if (!check.ok) return false;
+        try {
+          const uSnap = await getDoc(doc(db, 'usernames', check.normalized));
+          return !uSnap.exists() || uSnap.data()?.uid === firebaseUser.uid;
+        } catch {
+          return false;
+        }
+      };
+
+      if (await tryClaimable(base)) {
+        return base;
+      }
+
+      for (let i = 2; i <= 20; i += 1) {
+        const suffix = String(i);
+        const trimmedBase = base.slice(0, 24 - suffix.length).replace(/[._]+$/g, '');
+        const candidate = `${trimmedBase}${suffix}`;
+        if (await tryClaimable(candidate)) {
+          return candidate;
+        }
+      }
+
+      const uidTail = firebaseUser.uid
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 6) || 'usr1';
+      return `${base.slice(0, 24 - uidTail.length - 1).replace(/[._]+$/g, '')}_${uidTail}`;
+    },
+    []
+  );
+
   const ensureProfile = useCallback(
     async (firebaseUser: User) => {
       if (ensureProfileInFlightRef.current) {
@@ -427,19 +463,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const pending = pendingSignupRef.current;
         try {
           const snap = await getDoc(userRef);
-          const requestedFullName = sanitizeDisplayName(pending?.fullName);
+          const googleDisplayName = sanitizeDisplayName(
+            firebaseUser.displayName && !firebaseUser.displayName.includes('@')
+              ? firebaseUser.displayName
+              : ''
+          );
+          const requestedFullName =
+            sanitizeDisplayName(pending?.fullName) || googleDisplayName;
           const requestedAge = sanitizeAge(pending?.age);
-          const usernameCheck = pending?.username ? validateUsernameFormat(pending.username) : null;
-          let claimableUsername: string | undefined;
-          if (usernameCheck?.ok) {
-            const uSnap = await getDoc(doc(db, 'usernames', usernameCheck.normalized));
-            if (!uSnap.exists() || uSnap.data()?.uid === firebaseUser.uid) {
-              claimableUsername = usernameCheck.normalized;
-            }
-          }
-          // Never use raw email as public displayName / username fallback
           const fallbackName = safePublicLabel(firebaseUser.displayName, 'Kullanıcı');
           const safeEmail = (firebaseUser.email || '').trim().toLowerCase();
+
+          let claimableUsername: string | undefined;
+          const needsNewUsername =
+            !snap.exists() ||
+            !(snap.data() as Record<string, unknown>)?.username ||
+            String((snap.data() as Record<string, unknown>)?.username || '').includes('@');
+
+          if (needsNewUsername) {
+            claimableUsername = await resolveUniqueGoogleUsername(firebaseUser);
+          }
 
           if (!snap.exists()) {
             const initialRole: UserRole = normalizeRole(pending?.role) || 'student';
@@ -494,9 +537,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             batch.set(userRef, createPayload);
             await batch.commit();
 
-            if (firebaseUser.displayName !== initialDisplayName) {
-              updateProfile(firebaseUser, { displayName: initialDisplayName }).catch(() => undefined);
-            }
             const newProfile: UserProfile = {
               uid: firebaseUser.uid,
               username: claimableUsername,
@@ -521,15 +561,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               completedCount: 0,
             };
             setProfile(newProfile);
-            if (claimableUsername) {
-              await syncLeaderboard(firebaseUser.uid, newProfile);
-            }
+            await syncLeaderboard(firebaseUser.uid, newProfile);
           } else {
             const loaded = mapDocToProfile(snap.data() as Record<string, unknown>, fallbackName);
             let metaChanged = false;
 
-            const needRoleUpdate = !loaded.role && Boolean(pending);
+            const needRoleUpdate = !loaded.role && Boolean(pending?.role);
             const needUsernameClaim = !loaded.username && Boolean(claimableUsername && safeEmail);
+            const needFullNameUpdate = !loaded.fullName && requestedFullName.length >= 2;
 
             if (needRoleUpdate || needUsernameClaim) {
               const updatePayload: Record<string, unknown> = {
@@ -545,14 +584,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 if (pending.subjectBranch) {
                   updatePayload.subjectBranch = pending.subjectBranch.slice(0, 60);
                   loaded.subjectBranch = pending.subjectBranch.slice(0, 60);
-                }
-                if (requestedFullName.length >= 2) {
-                  updatePayload.fullName = requestedFullName;
-                  loaded.fullName = requestedFullName;
-                }
-                if (requestedAge !== undefined) {
-                  updatePayload.age = requestedAge;
-                  loaded.age = requestedAge;
                 }
               }
               const batch = writeBatch(db);
@@ -571,9 +602,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }
               batch.update(userRef, updatePayload);
               await batch.commit();
-              if (needUsernameClaim && claimableUsername) {
-                updateProfile(firebaseUser, { displayName: claimableUsername }).catch(() => undefined);
-              }
+            }
+
+            if (needFullNameUpdate) {
+              await updateDoc(userRef, {
+                fullName: requestedFullName,
+                updatedAt: serverTimestamp(),
+              });
+              loaded.fullName = requestedFullName;
             }
 
             setProfile(loaded);
@@ -595,7 +631,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ensureProfileInFlightRef.current = task;
       await task;
     },
-    [syncLeaderboard, syncEnrolledClassMembers]
+    [syncLeaderboard, syncEnrolledClassMembers, resolveUniqueGoogleUsername]
   );
 
   useEffect(() => {
@@ -657,29 +693,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (options?: SignupOptions): Promise<boolean> => {
       setAuthError(null);
       if (options) {
-        let normalizedUsername: string | undefined;
-        if (options.username && options.username.trim().length > 0) {
-          const uCheck = validateUsernameFormat(options.username);
-          if (!uCheck.ok) {
-            setAuthError(uCheck.error || 'Geçersiz kullanıcı adı.');
-            return false;
-          }
-          const available = await checkUsernameAvailable(uCheck.normalized);
-          if (!available) {
-            setAuthError('Bu kullanıcı adı zaten alınmış. Lütfen farklı bir kullanıcı adı seçin.');
-            return false;
-          }
-          normalizedUsername = uCheck.normalized;
-        }
-        const cleanFullName = sanitizeDisplayName(options.fullName);
-        const cleanAge = sanitizeAge(options.age);
         pendingSignupRef.current = {
           ...options,
-          username: normalizedUsername,
-          displayName: normalizedUsername,
-          fullName: cleanFullName || undefined,
-          age: cleanAge,
+          role: options.role,
+          schoolStage: options.schoolStage || 'middle',
+          selectedGrade: options.selectedGrade || 6,
         };
+      } else {
+        pendingSignupRef.current = null;
       }
       try {
         const result = await signInWithPopup(auth, googleProvider);
@@ -698,7 +719,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return false;
       }
     },
-    [ensureProfile, checkUsernameAvailable]
+    [ensureProfile]
   );
 
   const signUpWithEmail = useCallback(

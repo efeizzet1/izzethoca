@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronRight,
   Flame,
   Headphones,
@@ -117,6 +118,7 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
   const { nodeProgressMap, markNodeComplete, awardXp } = useAuth();
 
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [expandedThemeId, setExpandedThemeId] = useState<string | null>(null);
   const [activeCircleId, setActiveCircleId] = useState<string | null>(null);
   const [showVocabDrawer, setShowVocabDrawer] = useState(false);
   const [lockedShakeId, setLockedShakeId] = useState<string | null>(null);
@@ -132,6 +134,7 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
 
   useEffect(() => {
     setSelectedGroupId(null);
+    setExpandedThemeId(null);
     setActiveCircleId(null);
     setShowVocabDrawer(false);
     setToastMsg(null);
@@ -210,7 +213,8 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
   ) => {
     if (!isCircleUnlocked(group, circleIdx)) {
       setLockedShakeId(circle.id);
-      showTempToast(stageCopy.lockedToast(circleIdx));
+      const prevPartLocal = circleIdx > 0 ? ((circleIdx - 1) % 10) + 1 : 1;
+      showTempToast(stageCopy.lockedToast(prevPartLocal));
       setTimeout(() => setLockedShakeId(null), 500);
       return;
     }
@@ -316,6 +320,7 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
                   type="button"
                   onClick={() => {
                     setSelectedGroupId(group.id);
+                    setExpandedThemeId(null);
                     setShowVocabDrawer(false);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
@@ -336,7 +341,7 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
                           UNIT {group.groupNumber}
                         </span>
                         <span className="text-[11px] font-semibold text-slate-500">
-                          {group.level} · {total} PART
+                          {group.level} · {group.themes.length} {lang === 'en' ? 'Themes' : 'Themen'} · {total} PART
                         </span>
                         {isComplete && (
                           <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
@@ -362,7 +367,28 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
                     </div>
                   </div>
 
-                  <div className="mt-4 flex items-center gap-3">
+                  {/* 10-theme segmented progress preview */}
+                  <div className="mt-3.5 grid grid-cols-10 gap-1" aria-hidden="true">
+                    {group.themes.map((t) => {
+                      const tDone = t.circles.filter((c) => getCircleProgress(c.id)?.completed).length;
+                      const tFull = tDone === t.circles.length && t.circles.length > 0;
+                      const tPct = t.circles.length > 0 ? Math.round((tDone / t.circles.length) * 100) : 0;
+                      return (
+                        <div
+                          key={t.id}
+                          className="h-2 rounded-full bg-slate-100 overflow-hidden"
+                          title={`${t.titleTr}: ${tDone}/${t.circles.length}`}
+                        >
+                          <div
+                            className={`h-full rounded-full ${tFull ? 'bg-emerald-500' : gStyle.progressBar}`}
+                            style={{ width: `${tPct}%` }}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-2.5 flex items-center gap-3">
                     <div className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${
@@ -421,7 +447,11 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
                       {nextUnfinished && !showVocabDrawer && (
                         <button
                           type="button"
-                          onClick={() => setActiveCircleId(nextUnfinished.id)}
+                          onClick={() => {
+                            const targetTheme = activeGroup.themes[nextUnfinished.themeIndex];
+                            if (targetTheme) setExpandedThemeId(targetTheme.id);
+                            setActiveCircleId(nextUnfinished.id);
+                          }}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-amber-300 px-3.5 py-2 text-xs sm:text-sm font-extrabold text-amber-950 hover:bg-amber-200 cursor-pointer shadow-xs"
                         >
                           <Play className="h-4 w-4 fill-current" />
@@ -501,38 +531,94 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
                   />
                 </div>
               ) : (
-                <div className="space-y-6">
-                  {activeGroup.themes.map((theme) => (
+                <div className="space-y-4">
+                  {/* Quick Theme Jump Strip (T1–T10) */}
+                  <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+                    {activeGroup.themes.map((t) => {
+                      const tDone = t.circles.filter((c) => getCircleProgress(c.id)?.completed).length;
+                      const tFull = tDone === t.circles.length && t.circles.length > 0;
+                      const firstGlobalIdx = globalIndexById.get(t.circles[0]?.id ?? '') ?? 0;
+                      const tUnlocked = isCircleUnlocked(activeGroup, firstGlobalIdx);
+                      const fallbackOpenId =
+                        nextUnfinished
+                          ? activeGroup.themes[nextUnfinished.themeIndex]?.id
+                          : activeGroup.themes[0]?.id;
+                      const isOpen = (expandedThemeId ?? fallbackOpenId) === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setExpandedThemeId(t.id);
+                            document.getElementById(t.id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer border ${
+                            isOpen
+                              ? `${gStyle.banner} border-transparent`
+                              : tFull
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                              : tUnlocked
+                              ? 'bg-slate-50 border-slate-200 text-slate-800 hover:border-slate-300'
+                              : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-600'
+                          }`}
+                        >
+                          <span>{lang === 'en' ? `T${t.index}` : `T${t.index}`}</span>
+                          <span className="tabular-nums opacity-85">{tDone}/{t.circles.length}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {activeGroup.themes.map((theme) => {
+                    const tDone = theme.circles.filter((c) => getCircleProgress(c.id)?.completed).length;
+                    const tTotal = theme.circles.length;
+                    const tFull = tDone === tTotal && tTotal > 0;
+                    const fallbackOpenId =
+                      nextUnfinished
+                        ? activeGroup.themes[nextUnfinished.themeIndex]?.id
+                        : activeGroup.themes[0]?.id;
+                    const isOpen = (expandedThemeId ?? fallbackOpenId) === theme.id;
+
+                    return (
                     <section
+                      id={theme.id}
                       key={theme.id}
                       className={`overflow-hidden border border-slate-200/80 bg-white shadow-xs ${
                         isPrimary ? 'rounded-[2rem]' : 'rounded-3xl'
                       }`}
                     >
-                      <div
-                        className={`flex items-center justify-between gap-3 border-b px-6 py-4 ${gStyle.softBg} ${gStyle.border}`}
+                      <button
+                        type="button"
+                        onClick={() => setExpandedThemeId(isOpen ? '' : theme.id)}
+                        className={`w-full text-left flex items-center justify-between gap-3 px-6 py-4 cursor-pointer transition hover:brightness-[0.98] ${gStyle.softBg} ${isOpen ? `border-b ${gStyle.border}` : ''}`}
                       >
-                        <div>
+                        <div className="min-w-0">
                           <p
                             className={`text-[11px] font-extrabold uppercase tracking-wider ${gStyle.text}`}
                           >
                             {theme.titleTr}
                           </p>
-                          <p className="text-xs text-slate-600 mt-0.5">
+                          <p className="text-xs text-slate-600 mt-0.5 truncate">
                             {theme.subtitleTr}
                           </p>
                         </div>
-                        <span
-                          className={`shrink-0 rounded-xl px-3 py-1 text-xs font-extrabold tabular-nums ${gStyle.badge}`}
-                        >
-                          {
-                            theme.circles.filter((c) => getCircleProgress(c.id)?.completed)
-                              .length
-                          }
-                          /{theme.circles.length}
-                        </span>
-                      </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span
+                            className={`rounded-xl px-3 py-1 text-xs font-extrabold tabular-nums ${
+                              tFull ? 'bg-emerald-100 text-emerald-800' : gStyle.badge
+                            }`}
+                          >
+                            {tDone}/{tTotal} PART
+                          </span>
+                          <ChevronDown
+                            className={`h-5 w-5 text-slate-500 transition-transform duration-200 ${
+                              isOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </div>
+                      </button>
 
+                      {isOpen && (
                       <div className="py-10 px-4 flex flex-col items-center gap-6">
                         {theme.circles.map((circle, localIdx) => {
                           const globalIdx = globalIndexById.get(circle.id) ?? 0;
@@ -657,8 +743,10 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
                           );
                         })}
                       </div>
+                      )}
                     </section>
-                  ))}
+                    );
+                  })}
 
                   {/* Prev / Next UNIT navigation */}
                   {(prevGroup || nextGroup) && (
@@ -668,6 +756,7 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
                           type="button"
                           onClick={() => {
                             setSelectedGroupId(prevGroup.id);
+                            setExpandedThemeId(null);
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
                           className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-700 hover:border-[#065666] hover:text-[#065666] cursor-pointer"
@@ -683,6 +772,7 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
                           type="button"
                           onClick={() => {
                             setSelectedGroupId(nextGroup.id);
+                            setExpandedThemeId(null);
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
                           className="inline-flex items-center gap-2 rounded-2xl bg-[#065666] px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-[#04414D] cursor-pointer"
@@ -703,12 +793,15 @@ export const SchoolDuolingoPath: React.FC<SchoolDuolingoPathProps> = ({
       {/* Duolingo Interactive Lesson Modal */}
       {activeCircle && (
         <DuolingoLessonModal
+          key={activeCircle.id}
           circle={activeCircle}
           hasNextCircle={Boolean(nextCircleInGroup)}
           onClose={() => setActiveCircleId(null)}
           onComplete={(result) => handleCompleteCircle(activeCircle, result)}
           onNextCircle={() => {
             if (nextCircleInGroup) {
+              const targetTheme = activeGroup?.themes[nextCircleInGroup.themeIndex];
+              if (targetTheme) setExpandedThemeId(targetTheme.id);
               setActiveCircleId(nextCircleInGroup.id);
             } else {
               setActiveCircleId(null);

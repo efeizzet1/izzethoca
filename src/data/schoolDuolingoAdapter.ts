@@ -1,10 +1,8 @@
 import type { CefrLevelId, CourseLanguage, CourseQuizItem, CourseVocabItem } from './cefrCourses';
-import type {
-  CefrCircleNode,
-  CefrGroup,
-  CefrGroupTheme,
-  CircleKind,
-  GroupColorKey,
+import {
+  buildTenByTenThemes,
+  type CefrGroup,
+  type GroupColorKey,
 } from './cefrDuolingoEngine';
 import type { CefrTreeUnit, LifeDomainId } from './cefrTrees';
 import { getUnitsByGrade } from './curriculum';
@@ -407,111 +405,11 @@ function buildSchoolGroupFromTreeUnit(
   const groupId = `school-duol-${lang}-g${grade}-u${groupNumber}`;
   const color = COLOR_ORDER[idx % COLOR_ORDER.length];
 
-  const themeDefs: {
-    titleTr: string;
-    subtitleTr: string;
-    specs: {
-      kind: CircleKind;
-      labelTr: string;
-      subtitleTr: string;
-      xp: number;
-      offset: number;
-    }[];
-  }[] = isEn
-    ? [
-        {
-          titleTr: 'Theme 1: Core Vocabulary & Listening',
-          subtitleTr: 'Discover, listen, and match words step by step',
-          specs: [
-            { kind: 'vocab', labelTr: 'Vocabulary 1', subtitleTr: 'Learn first words', xp: 15, offset: 0 },
-            { kind: 'match', labelTr: 'Matching', subtitleTr: 'Match meanings quickly', xp: 15, offset: 0 },
-            { kind: 'vocab', labelTr: 'Vocabulary 2', subtitleTr: 'New word set', xp: 15, offset: 3 },
-            { kind: 'listen', labelTr: 'Listening', subtitleTr: 'Pick what you hear', xp: 20, offset: 2 },
-          ],
-        },
-        {
-          titleTr: 'Theme 2: Grammar & Sentence Building',
-          subtitleTr: unit.grammar.formula,
-          specs: [
-            { kind: 'grammar', labelTr: 'Grammar', subtitleTr: unit.grammar.formula, xp: 20, offset: 4 },
-            { kind: 'sentence', labelTr: 'Sentences', subtitleTr: 'Build sentences with tiles', xp: 20, offset: 6 },
-          ],
-        },
-        {
-          titleTr: 'Theme 3: Dialogue, Reading & Trophy',
-          subtitleTr: 'Real-life practice and unit trophy quiz',
-          specs: [
-            { kind: 'reading', labelTr: 'Short Reading', subtitleTr: 'Read & understand', xp: 25, offset: 8 },
-            { kind: 'speaking', labelTr: 'Dialogue', subtitleTr: 'Choose natural replies', xp: 25, offset: 10 },
-            { kind: 'marathon', labelTr: 'Quick Review', subtitleTr: 'Mixed review round', xp: 25, offset: 12 },
-            { kind: 'trophy', labelTr: 'Unit Trophy', subtitleTr: 'Complete the final quiz', xp: 45, offset: 0 },
-          ],
-        },
-      ]
-    : [
-        {
-          titleTr: 'Thema 1: Grundwortschatz & Hören',
-          subtitleTr: 'Wörter einzeln entdecken, hören und zuordnen',
-          specs: [
-            { kind: 'vocab', labelTr: 'Wortschatz 1', subtitleTr: 'Erste Wörter lernen', xp: 15, offset: 0 },
-            { kind: 'match', labelTr: 'Zuordnung', subtitleTr: 'Bedeutungen zuordnen', xp: 15, offset: 0 },
-            { kind: 'vocab', labelTr: 'Wortschatz 2', subtitleTr: 'Neues Wortset', xp: 15, offset: 3 },
-            { kind: 'listen', labelTr: 'Hören', subtitleTr: 'Gehörtes auswählen', xp: 20, offset: 2 },
-          ],
-        },
-        {
-          titleTr: 'Thema 2: Grammatik & Satzbau',
-          subtitleTr: unit.grammar.formula,
-          specs: [
-            { kind: 'grammar', labelTr: 'Grammatik', subtitleTr: unit.grammar.formula, xp: 20, offset: 4 },
-            { kind: 'sentence', labelTr: 'Satzbau', subtitleTr: 'Sätze mit Bausteinen', xp: 20, offset: 6 },
-          ],
-        },
-        {
-          titleTr: 'Thema 3: Dialog, Lesen & Pokal',
-          subtitleTr: 'Alltagspraxis und Abschlussprüfung',
-          specs: [
-            { kind: 'reading', labelTr: 'Kurzes Lesen', subtitleTr: 'Lesen & verstehen', xp: 25, offset: 8 },
-            { kind: 'speaking', labelTr: 'Dialog', subtitleTr: 'Natürliche Antwort wählen', xp: 25, offset: 10 },
-            { kind: 'marathon', labelTr: 'Schnelltest', subtitleTr: 'Gemischte Wiederholung', xp: 25, offset: 12 },
-            { kind: 'trophy', labelTr: 'Einheiten-Pokal', subtitleTr: 'Abschluss bestehen', xp: 45, offset: 0 },
-          ],
-        },
-      ];
-
-  const themes: CefrGroupTheme[] = [];
-  const allCircles: CefrCircleNode[] = [];
-  let circleOrder = 1;
-
-  themeDefs.forEach((tDef, tIdx) => {
-    const circles: CefrCircleNode[] = tDef.specs.map((spec) => {
-      const partNo = circleOrder++;
-      const node: CefrCircleNode = {
-        id: `${groupId}-c${partNo}`,
-        groupId,
-        order: partNo,
-        themeIndex: tIdx,
-        kind: spec.kind,
-        labelTr: `PART ${partNo}`,
-        subtitleTr: `${spec.labelTr} · ${spec.subtitleTr}`,
-        xpReward: spec.xp,
-        vocabOffset: spec.offset,
-        unit,
-        lang,
-        level: unit.level,
-      };
-      allCircles.push(node);
-      return node;
-    });
-
-    themes.push({
-      id: `${groupId}-t${tIdx + 1}`,
-      index: tIdx + 1,
-      titleTr: tDef.titleTr,
-      subtitleTr: tDef.subtitleTr,
-      unit,
-      circles,
-    });
+  const { themes, allCircles } = buildTenByTenThemes({
+    groupId,
+    lang,
+    level: unit.level,
+    primaryUnit: unit,
   });
 
   return {
@@ -521,8 +419,8 @@ function buildSchoolGroupFromTreeUnit(
     groupNumber,
     titleTr: unit.titleTarget,
     subtitleTr: isEn
-      ? `Grade ${grade} · ${unit.level} · ${unit.reading.title}`
-      : `${grade}. Klasse · ${unit.level} · ${unit.reading.title}`,
+      ? `Grade ${grade} · ${unit.level} · 10 Themes · 100 PART`
+      : `${grade}. Klasse · ${unit.level} · 10 Themen · 100 PART`,
     color,
     domainLabels: [isEn ? `Grade ${grade}` : `${grade}. Klasse`, unit.level],
     units: [unit],

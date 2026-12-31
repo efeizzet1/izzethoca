@@ -440,3 +440,12 @@ export interface AssignmentSubmission {
   completedAt?: string;
   updatedAt?: string;
 }
+
+export interface ContactMessage {
+  id: string;
+  fullName: string;
+  message: string;
+  status: 'unread' | 'read';
+  senderUid?: string;
+  createdAt?: string;
+}

@@ -7,9 +7,7 @@ import {
   Flame,
   GraduationCap,
   LogOut,
-  Mail,
   Pencil,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Trophy,
@@ -22,6 +20,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { normalizeUsername, safePublicLabel } from '../lib/userDisplay';
 import { ALL_GRADES, GRADE_META, getUnitsByGrade } from '../data/curriculum';
+import { ContactInboxPanel } from './ContactInboxPanel';
 import type { AppView, GradeLevel } from '../types';
 
 interface ProfilePageProps {
@@ -42,9 +41,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     nodeProgressMap,
     isAdmin,
     isTeacher,
-    needsEmailVerification,
-    resendVerificationEmail,
-    checkEmailVerified,
     signOutUser,
     updateDisplayName,
   } = useAuth();
@@ -52,8 +48,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [nameInput, setNameInput] = useState('');
   const [savingName, setSavingName] = useState(false);
   const [nameMsg, setNameMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [verifyMsg, setVerifyMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [verifyBusy, setVerifyBusy] = useState(false);
 
   const totalUnitsCompleted = useMemo(
     () => Object.values(progressMap).filter((p) => p.completed).length,
@@ -139,62 +133,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   return (
     <div className="page-container py-8 space-y-6">
-      {needsEmailVerification && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <Mail className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-            <div>
-              <p className="text-sm font-extrabold text-amber-900">
-                E-posta adresiniz henüz onaylanmamış
-              </p>
-              <p className="text-xs text-amber-800">
-                {user.email} adresine gönderdiğimiz doğrulama bağlantısına tıklayın.
-              </p>
-              {verifyMsg && (
-                <p className={`mt-1 text-xs font-semibold ${verifyMsg.type === 'ok' ? 'text-emerald-700' : 'text-rose-700'}`}>
-                  {verifyMsg.text}
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={verifyBusy}
-              onClick={async () => {
-                setVerifyBusy(true);
-                setVerifyMsg(null);
-                const res = await resendVerificationEmail();
-                setVerifyBusy(false);
-                setVerifyMsg({ type: res.ok ? 'ok' : 'err', text: res.message });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-60 cursor-pointer"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${verifyBusy ? 'animate-spin' : ''}`} />
-              Tekrar Gönder
-            </button>
-            <button
-              type="button"
-              disabled={verifyBusy}
-              onClick={async () => {
-                setVerifyBusy(true);
-                setVerifyMsg(null);
-                const verified = await checkEmailVerified();
-                setVerifyBusy(false);
-                setVerifyMsg(
-                  verified
-                    ? { type: 'ok', text: 'E-posta adresiniz başarıyla onaylandı!' }
-                    : { type: 'err', text: 'Henüz onaylanmamış görünüyor. Mail kutunuzu kontrol edin.' }
-                );
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-60 cursor-pointer"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Onayladım
-            </button>
-          </div>
-        </div>
-      )}
       {/* Header Card */}
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
@@ -517,6 +455,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           ))}
         </div>
       </div>
+
+      {isAdmin && (
+        <div className="mt-6">
+          <ContactInboxPanel />
+        </div>
+      )}
     </div>
   );
 };
