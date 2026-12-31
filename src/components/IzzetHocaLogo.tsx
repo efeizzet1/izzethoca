@@ -1,13 +1,14 @@
 interface IzzetHocaLogoProps {
   className?: string;
+  svgClassName?: string;
 }
 
-export function IzzetHocaLogo({ className = '' }: IzzetHocaLogoProps) {
+export function IzzetHocaLogo({ className = '', svgClassName = 'h-9 sm:h-10' }: IzzetHocaLogoProps) {
   return (
     <span className={`inline-flex items-center select-none ${className}`} aria-label="İzzet Hoca">
       <svg
         viewBox="0 0 156 42"
-        className="h-9 sm:h-10 w-auto overflow-visible"
+        className={`${svgClassName} w-auto overflow-visible`}
         role="img"
         aria-label="İzzet Hoca logo"
       >
